@@ -1,6 +1,6 @@
 # inventory-api
 
-Inventory API for a small shop. So far it has configuration, database connection, migrations, tests, a health check and Worker sign-in. There are no inventory endpoints yet.
+Inventory API for a small shop. So far it has configuration, database connection, migrations, tests, a health check, and Worker sign-in and sign-out. There are no inventory endpoints yet.
 
 Stack: TypeScript, NestJS 12, Drizzle ORM, PostgreSQL 16. See [docs/adr](docs/adr) for the decisions behind it.
 
@@ -136,6 +136,15 @@ Each sign-in starts its own Session, so a Worker can be signed in from several p
 
 In a handler, `@CurrentWorker()` gives the signed-in Worker.
 
+### Signing out
+
+```bash
+curl -b cookies.txt -c cookies.txt -X POST http://localhost:3000/auth/logout
+```
+
+- `204` and a `Set-Cookie` that clears `__Host-session` (`Max-Age=0`, same attributes). The Session is deleted, so its ID stops working at once. The Worker's other Sessions stay alive.
+- `401 {"statusCode":401,"message":"Unauthorized"}` without a valid Session. The cookie is still cleared, so the client drops a dead ID.
+
 ## Project structure
 
 ```
@@ -146,7 +155,7 @@ src/
   database/            Drizzle registration, schema, Database type
   health/              GET /health
   workers/             Worker table access, username and password rules
-  auth/                Sessions, login, GET /auth/me, the global Session guard,
+  auth/                Sessions, login, logout, GET /auth/me, the global Session guard,
                        @Public(), @CurrentWorker()
   setup-app.ts         global app setup shared by main.ts and the e2e tests
   cli/                 pnpm worker:create
