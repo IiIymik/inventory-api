@@ -1,5 +1,6 @@
 import {
   type ArgumentsHost,
+  BadRequestException,
   Catch,
   ConflictException,
   type ExceptionFilter,
@@ -7,16 +8,21 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { ProductNotFoundError, SkuTakenError } from './product-errors.js';
+import {
+  InvalidMovementError,
+  ProductNotFoundError,
+  SkuTakenError,
+} from './product-errors.js';
 
-type ProductError = ProductNotFoundError | SkuTakenError;
+type ProductError = ProductNotFoundError | SkuTakenError | InvalidMovementError;
 
 /**
- * Answers the Products service's errors: `404` for an unknown Product and
+ * Answers the Products and Movements services' errors: `404` for an unknown
+ * Product, `400` naming the field for a Movement that breaks a rule, and
  * `409 { statusCode, code, message }` for a conflict, with a `code` a client
  * can act on.
  */
-@Catch(ProductNotFoundError, SkuTakenError)
+@Catch(ProductNotFoundError, SkuTakenError, InvalidMovementError)
 export class ProductErrorsFilter implements ExceptionFilter {
   catch(error: ProductError, host: ArgumentsHost): void {
     const exception = toHttpException(error);
@@ -31,6 +37,9 @@ export class ProductErrorsFilter implements ExceptionFilter {
 function toHttpException(error: ProductError): HttpException {
   if (error instanceof ProductNotFoundError) {
     return new NotFoundException(error.message);
+  }
+  if (error instanceof InvalidMovementError) {
+    return new BadRequestException([`${error.field}: ${error.message}`]);
   }
   return new ConflictException({
     statusCode: 409,

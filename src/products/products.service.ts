@@ -3,7 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { eq, sql } from 'drizzle-orm';
 import type { Database } from '../database/database.js';
 import { PRODUCTS_SKU_UNIQUE_INDEX, products } from '../database/schema.js';
-import { isUniqueViolation } from '../database/unique-violation.js';
+import { isUniqueViolation } from '../database/pg-errors.js';
 import { ProductNotFoundError, SkuTakenError } from './product-errors.js';
 import type { NewProduct, ProductChanges } from './product-schemas.js';
 

@@ -11,3 +11,17 @@ export class SkuTakenError extends Error {
     super(`SKU "${sku}" is taken`);
   }
 }
+
+/**
+ * A request that broke a rule only the service can check, such as a
+ * fractional quantity for a `pcs` Product. Answered like a body that fails
+ * validation: `400` with `field: message`.
+ */
+export class InvalidMovementError extends Error {
+  constructor(
+    readonly field: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
