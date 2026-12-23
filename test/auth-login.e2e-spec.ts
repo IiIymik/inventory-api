@@ -110,6 +110,24 @@ describe('POST /auth/login (e2e)', () => {
     expect(sessionCookie(first)!.value).not.toBe(sessionCookie(second)!.value);
   });
 
+  it('ends the Session it was sent, issuing a new one (no Session fixation)', async () => {
+    const first = await login({ username: 'anna', password: PASSWORD });
+    const cookieA = `__Host-session=${sessionCookie(first)!.value}`;
+
+    const second = await request(app.getHttpServer())
+      .post('/auth/login')
+      .set('Cookie', cookieA)
+      .send({ username: 'anna', password: PASSWORD });
+
+    expect(second.status).toBe(200);
+    const cookieB = `__Host-session=${sessionCookie(second)!.value}`;
+    expect(cookieB).not.toBe(cookieA);
+    const me = (cookie: string) =>
+      request(app.getHttpServer()).get('/auth/me').set('Cookie', cookie);
+    expect((await me(cookieA)).status).toBe(401);
+    expect((await me(cookieB)).status).toBe(200);
+  });
+
   it.each([
     ['a wrong password', { username: 'anna', password: 'wrong password!' }],
     ['an unknown username', { username: 'boris', password: PASSWORD }],
@@ -122,6 +140,44 @@ describe('POST /auth/login (e2e)', () => {
     const { rows } = await db.query('select * from sessions');
     expect(rows).toEqual([]);
   });
+
+  it('spends a password verification on an unknown username too', async () => {
+    // An argon2id verification takes ~20 ms here, a login without one ~2 ms.
+    // Both cases must stay above a floor well clear of the latter, so the
+    // response time does not tell whether the username exists.
+    const FLOOR_MS = 10;
+    async function fastest(body: object): Promise<number> {
+      const times: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        const start = performance.now();
+        await login(body).expect(401);
+        times.push(performance.now() - start);
+      }
+      return Math.min(...times);
+    }
+
+    const wrongPassword = await fastest({ username: 'anna', password: 'nope' });
+    const unknownUser = await fastest({ username: 'boris', password: 'nope' });
+
+    expect(wrongPassword).toBeGreaterThan(FLOOR_MS);
+    expect(unknownUser).toBeGreaterThan(FLOOR_MS);
+  });
+
+  it.each([
+    ['application/x-www-form-urlencoded', `username=anna&password=${PASSWORD}`],
+    ['text/plain', JSON.stringify({ username: 'anna', password: PASSWORD })],
+  ])(
+    'answers 415 to a %s body, without a Session (ADR-0003)',
+    async (type, body) => {
+      const response = await request(app.getHttpServer())
+        .post('/auth/login')
+        .set('Content-Type', type)
+        .send(body);
+
+      expect(response.status).toBe(415);
+      expect(sessionCookie(response)).toBeUndefined();
+    },
+  );
 
   it.each([
     ['no body', undefined],

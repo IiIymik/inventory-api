@@ -7,7 +7,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { IS_PUBLIC_KEY } from './public.decorator.js';
-import { SESSION_COOKIE } from './session.constants.js';
+import { presentedSessionId } from './session.constants.js';
 import { SessionsService } from './sessions.service.js';
 
 /**
@@ -30,10 +30,8 @@ export class SessionGuard implements CanActivate {
     if (isPublic) return true;
 
     const request = context.switchToHttp().getRequest<Request>();
-    const sessionId: unknown = request.cookies?.[SESSION_COOKIE];
-    if (typeof sessionId !== 'string' || sessionId === '') {
-      throw new UnauthorizedException();
-    }
+    const sessionId = presentedSessionId(request);
+    if (!sessionId) throw new UnauthorizedException();
     const worker = await this.sessions.findWorker(sessionId);
     if (!worker) throw new UnauthorizedException();
     request.worker = worker;
