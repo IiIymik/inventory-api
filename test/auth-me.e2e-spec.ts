@@ -3,10 +3,8 @@ import type pg from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { createTestApp } from './support/app.js';
-import { createWorker } from './support/cli.js';
+import { createSignedInWorker, signIn as signInAs } from './support/auth.js';
 import { connectTestDb, truncateAll } from './support/db.js';
-
-const PASSWORD = 'correct horse battery';
 
 describe('GET /auth/me (e2e)', () => {
   let app: INestApplication<App>;
@@ -16,12 +14,8 @@ describe('GET /auth/me (e2e)', () => {
   beforeAll(async () => {
     db = connectTestDb();
     await truncateAll(db);
-    expect((await createWorker('anna', PASSWORD)).code).toBe(0);
-    const { rows } = await db.query<{ id: string }>(
-      `select id from workers where username = 'anna'`,
-    );
-    annaId = rows[0].id;
     app = await createTestApp();
+    annaId = (await createSignedInWorker(app, 'anna')).id;
   });
 
   afterAll(async () => {
@@ -31,17 +25,7 @@ describe('GET /auth/me (e2e)', () => {
   });
 
   /** Signs anna in and returns the `name=value` pair of her Session cookie. */
-  async function signIn(): Promise<string> {
-    const response = await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ username: 'anna', password: PASSWORD })
-      .expect(200);
-    const headers = ([] as string[]).concat(
-      response.headers['set-cookie'] ?? [],
-    );
-    const header = headers.find((h) => h.startsWith('__Host-session='));
-    return header!.split(';')[0];
-  }
+  const signIn = () => signInAs(app, 'anna');
 
   function me(cookie?: string) {
     const req = request(app.getHttpServer()).get('/auth/me');

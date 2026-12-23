@@ -3,10 +3,8 @@ import type pg from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { createTestApp } from './support/app.js';
-import { createWorker } from './support/cli.js';
+import { createSignedInWorker } from './support/auth.js';
 import { connectTestDb, truncateAll } from './support/db.js';
-
-const PASSWORD = 'correct horse battery';
 
 /**
  * Without a Session, a route that does not exist answers like a protected
@@ -15,12 +13,13 @@ const PASSWORD = 'correct horse battery';
 describe('Unknown routes (e2e)', () => {
   let app: INestApplication<App>;
   let db: pg.Pool;
+  let annaCookie: string;
 
   beforeAll(async () => {
     db = connectTestDb();
     await truncateAll(db);
-    expect((await createWorker('anna', PASSWORD)).code).toBe(0);
     app = await createTestApp();
+    annaCookie = (await createSignedInWorker(app, 'anna')).cookie;
   });
 
   afterAll(async () => {
@@ -28,19 +27,6 @@ describe('Unknown routes (e2e)', () => {
     await truncateAll(db);
     await db.end();
   });
-
-  /** Signs anna in and returns the `name=value` pair of her Session cookie. */
-  async function signIn(): Promise<string> {
-    const response = await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ username: 'anna', password: PASSWORD })
-      .expect(200);
-    const headers = ([] as string[]).concat(
-      response.headers['set-cookie'] ?? [],
-    );
-    const header = headers.find((h) => h.startsWith('__Host-session='));
-    return header!.split(';')[0];
-  }
 
   it.each([
     ['no cookie', undefined],
@@ -60,11 +46,9 @@ describe('Unknown routes (e2e)', () => {
   });
 
   it('answers 404 with a valid Session', async () => {
-    const cookie = await signIn();
-
     const response = await request(app.getHttpServer())
       .get('/nope')
-      .set('Cookie', cookie);
+      .set('Cookie', annaCookie);
 
     expect(response.status).toBe(404);
   });
