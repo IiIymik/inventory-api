@@ -1,6 +1,6 @@
 # inventory-api
 
-Inventory API for a small shop. This is the project skeleton: configuration, database connection, migrations, tests and a health check. There are no business endpoints yet.
+Inventory API for a small shop. So far it has configuration, database connection, migrations, tests, a health check and Worker sign-in. There are no inventory endpoints yet.
 
 Stack: TypeScript, NestJS 12, Drizzle ORM, PostgreSQL 16. See [docs/adr](docs/adr) for the decisions behind it.
 
@@ -61,19 +61,20 @@ Environment variables, validated at startup. The app refuses to boot if one is m
 
 ## Scripts
 
-| Script             | What it does                                              |
-| ------------------ | --------------------------------------------------------- |
-| `pnpm start:dev`   | Run the server in watch mode                              |
-| `pnpm build`       | Compile to `dist/`                                        |
-| `pnpm start:prod`  | Run the compiled server                                   |
-| `pnpm test`        | Unit tests (`src/**/*.spec.ts`), no database needed       |
-| `pnpm test:e2e`    | E2E tests (`test/*.e2e-spec.ts`) against `inventory_test` |
-| `pnpm lint`        | oxlint                                                    |
-| `pnpm format`      | Prettier                                                  |
-| `pnpm db:generate` | Generate a SQL migration from `src/database/schema.ts`    |
-| `pnpm db:migrate`  | Apply pending migrations                                  |
+| Script                          | What it does                                              |
+| ------------------------------- | --------------------------------------------------------- |
+| `pnpm start:dev`                | Run the server in watch mode                              |
+| `pnpm build`                    | Compile to `dist/`                                        |
+| `pnpm start:prod`               | Run the compiled server                                   |
+| `pnpm test`                     | Unit tests (`src/**/*.spec.ts`), no database needed       |
+| `pnpm test:e2e`                 | E2E tests (`test/*.e2e-spec.ts`) against `inventory_test` |
+| `pnpm lint`                     | oxlint                                                    |
+| `pnpm format`                   | Prettier                                                  |
+| `pnpm db:generate`              | Generate a SQL migration from `src/database/schema.ts`    |
+| `pnpm db:migrate`               | Apply pending migrations                                  |
+| `pnpm worker:create <username>` | Create a Worker (run `pnpm build` first)                  |
 
-The e2e tests apply migrations to the test database before they run.
+The e2e tests build the app and apply migrations to the test database before they run.
 
 ## Health check
 
@@ -81,6 +82,44 @@ The e2e tests apply migrations to the test database before they run.
 
 - `200 {"status":"ok","database":"up"}` when the database answers
 - `503 {"status":"error","database":"down"}` when it does not
+
+## Authentication
+
+Workers sign in with a username and password and get a Session in a cookie. See [GLOSSARY.md](GLOSSARY.md) and [ADR 0003](docs/adr/0003-server-side-sessions.md).
+
+### Creating a Worker
+
+There is no registration endpoint. Create Workers from the server console. The command runs the compiled code, so build first:
+
+```bash
+pnpm build
+pnpm worker:create anna
+```
+
+It asks for the password twice without echoing it. When stdin is not a terminal, it reads the password from stdin, so you can script it:
+
+```bash
+printf '%s\n' "$PASSWORD" | pnpm worker:create anna
+```
+
+Rules, with a message and a non-zero exit code when one is broken:
+
+- The username is lowercased and must be 3–32 characters of `a-z`, `0-9`, `.`, `_`, `-`. It must not be taken in any letter case.
+- The password must be 12–128 characters. It is stored only as an argon2id hash.
+
+### Signing in
+
+```bash
+curl -c cookies.txt -X POST http://localhost:3000/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"anna","password":"…"}'
+```
+
+- `200 {"id":"…","username":"anna"}` and a `__Host-session` cookie (`HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, `Max-Age=28800`). The username matches in any letter case.
+- `401 {"statusCode":401,"message":"Invalid credentials","error":"Unauthorized"}` for an unknown username or a wrong password.
+- `400` for a missing or malformed body.
+
+The cookie is `Secure`; curl and browsers still accept it on `http://localhost`. The database stores only the SHA-256 of the Session ID.
 
 ## Project structure
 
@@ -91,7 +130,10 @@ src/
   config/env.ts        environment schema (zod)
   database/            Drizzle registration, schema, Database type
   health/              GET /health
-test/                  e2e tests and their global setup
+  workers/             Worker table access, username and password rules
+  auth/                Sessions, POST /auth/login, @Public()
+  cli/                 pnpm worker:create
+test/                  e2e tests, their helpers and global setup
 drizzle/               generated SQL migrations
 docs/adr/              architecture decision records
 ```

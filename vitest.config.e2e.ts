@@ -10,5 +10,7 @@ export default defineConfig({
     // .env.test, overridden by variables already set in the environment (as in CI).
     env: loadEnv('test', process.cwd(), ''),
     globalSetup: ['./test/global-setup.ts'],
+    // The suites share one database and truncate its tables between tests.
+    fileParallelism: false,
   },
 });
