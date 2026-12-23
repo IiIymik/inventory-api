@@ -121,6 +121,21 @@ curl -c cookies.txt -X POST http://localhost:3000/auth/login \
 
 The cookie is `Secure`; curl and browsers still accept it on `http://localhost`. The database stores only the SHA-256 of the Session ID.
 
+### Who am I
+
+Every endpoint needs a valid Session except the ones marked `@Public()`: today `GET /health` and `POST /auth/login`. Send the cookie saved at sign-in:
+
+```bash
+curl -b cookies.txt http://localhost:3000/auth/me
+```
+
+- `200 {"id":"…","username":"anna"}` for the signed-in Worker.
+- `401 {"statusCode":401,"message":"Unauthorized"}` without a cookie or with an unknown Session ID, on this and every other protected endpoint. The answer never says why.
+
+Each sign-in starts its own Session, so a Worker can be signed in from several places at once. Unknown routes still answer `404`, with or without a Session.
+
+In a handler, `@CurrentWorker()` gives the signed-in Worker.
+
 ## Project structure
 
 ```
@@ -131,7 +146,9 @@ src/
   database/            Drizzle registration, schema, Database type
   health/              GET /health
   workers/             Worker table access, username and password rules
-  auth/                Sessions, POST /auth/login, @Public()
+  auth/                Sessions, login, GET /auth/me, the global Session guard,
+                       @Public(), @CurrentWorker()
+  setup-app.ts         global app setup shared by main.ts and the e2e tests
   cli/                 pnpm worker:create
 test/                  e2e tests, their helpers and global setup
 drizzle/               generated SQL migrations

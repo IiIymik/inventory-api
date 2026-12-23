@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   Post,
   Res,
@@ -8,6 +9,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
+import { CurrentWorker } from './current-worker.decorator.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { type Worker, WorkersService } from '../workers/workers.service.js';
 import { Public } from './public.decorator.js';
@@ -44,6 +46,12 @@ export class AuthController {
 
     const sessionId = await this.sessions.create(worker.id);
     res.cookie(SESSION_COOKIE, sessionId, SESSION_COOKIE_OPTIONS);
+    return worker;
+  }
+
+  /** `200 { id, username }` of the signed-in Worker. */
+  @Get('me')
+  me(@CurrentWorker() worker: Worker): Worker {
     return worker;
   }
 }
