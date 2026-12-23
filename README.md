@@ -1,6 +1,6 @@
 # inventory-api
 
-Inventory API for a small shop. So far it has configuration, database connection, migrations, tests, a health check, and Worker sign-in and sign-out. There are no inventory endpoints yet.
+Inventory API for a small shop. So far it has configuration, database connection, migrations, tests, a health check, Worker sign-in and sign-out, and the Product catalogue. Stock cannot be moved yet, so every Stock level is zero.
 
 Stack: TypeScript, NestJS 12, Drizzle ORM, PostgreSQL 16. See [docs/adr](docs/adr) for the decisions behind it.
 
@@ -156,6 +156,56 @@ curl -b cookies.txt -c cookies.txt -X POST http://localhost:3000/auth/logout
 
 Every request other than `GET` or `HEAD` that carries a body must send it as `application/json`; anything else answers `415 {"statusCode":415,"message":"Unsupported Media Type"}`. A cross-site form cannot send JSON without a CORS preflight, which, with `SameSite=Lax`, is why there is no CSRF token (ADR 0003). Requests without a body, such as `POST /auth/logout`, need no `Content-Type`.
 
+## Products
+
+The catalogue of Products the shop keeps, each with its Stock level. Terms come from the Stock section of [GLOSSARY.md](GLOSSARY.md); [ADR 0004](docs/adr/0004-stock-level-stored-with-the-product.md) explains why the Product carries its Stock level. Every endpoint needs a Session, and writes are [JSON-only](#json-only-writes).
+
+A Product looks like this:
+
+```json
+{
+  "id": "6f1c…",
+  "name": "Hex bolt M8",
+  "sku": "HB-M8",
+  "unit": "pcs",
+  "stockLevel": "0.000",
+  "createdAt": "2026-12-23T18:00:00.000Z"
+}
+```
+
+`stockLevel` is a decimal string with three decimals, so no rounding creeps in. It starts at `"0.000"` and only Movements will change it; nothing in a request body sets it.
+
+Rules for the fields:
+
+- `name`: trimmed, 1–200 characters. Names need not be unique.
+- `sku`: trimmed, 1–64 characters of `A–Z`, `a–z`, `0–9`, `-`, `_`, `.`. Stored in the letter case typed, unique regardless of case: `ab-1` is taken once `AB-1` exists.
+- `unit`: one of `pcs`, `kg`, `l`, `m`. A new Unit needs a migration.
+
+### Endpoints
+
+| Request                                        | Answer                                           |
+| ---------------------------------------------- | ------------------------------------------------ |
+| `POST /products` `{ name, sku, unit }`         | `201` the new Product                            |
+| `GET /products`                                | `200` every Product, sorted by SKU ignoring case |
+| `GET /products/:id`                            | `200` the Product                                |
+| `PATCH /products/:id` `{ name?, sku?, unit? }` | `200` the Product with the fields given changed  |
+| `DELETE /products/:id`                         | `204`                                            |
+
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/products \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Hex bolt M8","sku":"HB-M8","unit":"pcs"}'
+```
+
+The list is not paginated and includes Products with zero stock.
+
+### Errors
+
+- `400` with a `message` array naming each bad field, e.g. `["sku: SKU must be 1–64 characters of …"]`. Unknown fields, `stockLevel` among them, are refused too.
+- `404 {"statusCode":404,"message":"Product not found","error":"Not Found"}` for an unknown id, and for a malformed one.
+- `409 {"statusCode":409,"code":"sku_taken","message":"SKU \"ab-1\" is taken"}` when another Product has the SKU in any letter case, on create or edit.
+- `401` without a valid Session, `415` for a body that is not `application/json`.
+
 ## Project structure
 
 ```
@@ -168,6 +218,7 @@ src/
   workers/             Worker table access, username and password rules
   auth/                Sessions, login, logout, GET /auth/me, the global Session guard,
                        @Public(), @CurrentWorker(), the unknown-route filter
+  products/            the Product catalogue: /products endpoints, field rules, errors
   common/              zod validation pipe, the JSON-only body check
   setup-app.ts         global app setup shared by main.ts and the e2e tests
   cli/                 pnpm worker:create
