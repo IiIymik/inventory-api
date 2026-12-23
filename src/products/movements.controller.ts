@@ -43,12 +43,14 @@ export class MovementsController {
 
   /**
    * `200` a page of the Product's Movements, newest first: `?limit` 1–200
-   * (default 50), `?offset` from 0 (default 0); `400` for another value.
+   * (default 50), `?offset` from 0 (default 0); `400` for another value or
+   * an unknown parameter.
    */
   @Get('movements')
   history(
     @Param('id', ProductIdPipe) productId: string,
-    @Query(new ZodValidationPipe(historyQuerySchema)) page: HistoryPage,
+    @Query(new ZodValidationPipe(historyQuerySchema, 'query'))
+    page: HistoryPage,
   ): Promise<Movement[]> {
     return this.movements.history(productId, page);
   }

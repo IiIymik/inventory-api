@@ -31,8 +31,9 @@ export interface Movement {
 export type RecordableKind = 'receipt';
 
 /**
- * Records Movements. Its `record` is the only code that changes a Product's
- * Stock level (docs/adr/0004-stock-level-stored-with-the-product.md).
+ * Records Movements and answers a Product's Movement history. Its `record`
+ * is the only code that changes a Product's Stock level
+ * (docs/adr/0004-stock-level-stored-with-the-product.md); `history` only reads.
  */
 @Injectable()
 export class MovementsService {

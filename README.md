@@ -258,7 +258,7 @@ curl -b cookies.txt 'http://localhost:3000/products/6f1c…/movements?limit=20&o
 ### Errors
 
 - `400` with a `message` array naming the bad field, e.g. `["quantity: Quantity must be a whole number for a pcs Product"]`. Unknown fields, `recordedAt` among them, are refused too, and so is a Receipt that would take the Stock level past 999999999.999.
-- `400` for a `limit` or `offset` that is not a whole number in its range, e.g. `["limit: Limit must be at most 200"]`.
+- `400` for a `limit` or `offset` that is not a whole number in its range, e.g. `["limit: Limit must be at most 200"]`, and for an unknown query parameter, e.g. `["query: Unrecognized key: \"limt\""]`.
 - `404 {"statusCode":404,"message":"Product not found","error":"Not Found"}` for an unknown or malformed Product id.
 - `401` without a valid Session, `415` for a body that is not `application/json`.
 

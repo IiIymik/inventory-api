@@ -171,6 +171,12 @@ describe('Movement history (e2e)', () => {
         '?limit=1&limit=2',
         'limit: Limit must be a whole number',
       ],
+      [
+        'an offset past the largest exact number',
+        '?offset=9007199254740992',
+        'offset: Offset must be at most 9007199254740991',
+      ],
+      ['an unknown parameter', '?limt=5', 'query: Unrecognized key: "limt"'],
     ])('answers 400 for %s', async (_case, query, message) => {
       const productId = await aProduct();
 
