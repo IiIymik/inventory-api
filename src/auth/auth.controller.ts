@@ -9,9 +9,9 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { CurrentWorker } from './current-worker.decorator.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { type Worker, WorkersService } from '../workers/workers.service.js';
+import { CurrentWorker } from './current-worker.decorator.js';
 import { Public } from './public.decorator.js';
 import { SESSION_COOKIE, SESSION_COOKIE_OPTIONS } from './session.constants.js';
 import { SessionsService } from './sessions.service.js';

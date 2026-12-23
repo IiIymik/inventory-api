@@ -69,6 +69,8 @@ describe('GET /auth/me (e2e)', () => {
     ['no cookie', undefined],
     ['a made-up Session ID', '__Host-session=' + 'A'.repeat(43)],
     ['an empty Session ID', '__Host-session='],
+    ['a malformed Session ID', '__Host-session=not%20base64url!'],
+    ['a JSON cookie value', '__Host-session=j%3A%7B%22a%22%3A1%7D'],
     ['a Session ID in another cookie', 'session=' + 'A'.repeat(43)],
   ])('answers 401 to %s, giving no reason', async (_, cookie) => {
     const response = await me(cookie);
