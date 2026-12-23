@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import type pg from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
+import { createTestApp } from './support/app.js';
 import { createWorker } from './support/cli.js';
 import { connectTestDb, truncateAll } from './support/db.js';
 
@@ -52,11 +51,7 @@ describe('POST /auth/login (e2e)', () => {
     );
     annaId = rows[0].id;
 
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication();
-    await app.init();
+    app = await createTestApp();
   });
 
   afterAll(async () => {
