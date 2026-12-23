@@ -25,3 +25,10 @@ export class InvalidMovementError extends Error {
     super(message);
   }
 }
+
+/** A Write-off of more than the Product's Stock level, which it answers. */
+export class InsufficientStockError extends Error {
+  constructor(readonly stockLevel: string) {
+    super(`Not enough stock: the Stock level is ${stockLevel}`);
+  }
+}

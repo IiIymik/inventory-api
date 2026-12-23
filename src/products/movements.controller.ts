@@ -41,6 +41,16 @@ export class MovementsController {
     return this.movements.record(productId, 'receipt', body, worker);
   }
 
+  /** `201` the Write-off, by the signed-in Worker; `404` for an unknown Product. */
+  @Post('write-offs')
+  recordWriteOff(
+    @Param('id', ProductIdPipe) productId: string,
+    @Body(new ZodValidationPipe(recordMovementSchema)) body: MovementRequest,
+    @CurrentWorker() worker: Worker,
+  ): Promise<Movement> {
+    return this.movements.record(productId, 'write-off', body, worker);
+  }
+
   /**
    * `200` a page of the Product's Movements, newest first: `?limit` 1–200
    * (default 50), `?offset` from 0 (default 0); `400` for another value or

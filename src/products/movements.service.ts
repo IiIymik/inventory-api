@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, gte, sql } from 'drizzle-orm';
 import type { Database } from '../database/database.js';
 import { isNumericOverflow } from '../database/pg-errors.js';
 import { movements, products, workers } from '../database/schema.js';
@@ -12,6 +12,7 @@ import {
   type MovementRequest,
 } from './movement-schemas.js';
 import {
+  InsufficientStockError,
   InvalidMovementError,
   ProductNotFoundError,
 } from './product-errors.js';
@@ -27,8 +28,8 @@ export interface Movement {
   recordedBy: Worker;
 }
 
-/** The kinds of Movement this service records so far. */
-export type RecordableKind = 'receipt';
+/** The kinds of Movement, as the API spells them. */
+export type MovementKind = Movement['kind'];
 
 /**
  * Records Movements and answers a Product's Movement history. Its `record`
@@ -45,24 +46,44 @@ export class MovementsService {
    * transaction; the Movement's Stock level after is what the update returned.
    * Throws ProductNotFoundError for an unknown Product and
    * InvalidMovementError for a fractional quantity of a `pcs` Product or a
-   * Stock level that would no longer fit `numeric(12,3)`.
+   * Stock level that would no longer fit `numeric(12,3)`, and
+   * InsufficientStockError for a Write-off of more than the Stock level.
    */
   async record(
     productId: string,
-    kind: RecordableKind,
+    kind: MovementKind,
     { quantity, comment }: MovementRequest,
     worker: Worker,
   ): Promise<Movement> {
     try {
       return await this.db.transaction(async (tx) => {
+        // A Write-off only matches while the Stock level covers it: the
+        // conditional update is the guard (ADR 0004).
         const [product] = await tx
           .update(products)
           .set({
-            stockLevel: sql`${products.stockLevel} + ${quantity}::numeric`,
+            stockLevel:
+              kind === 'receipt'
+                ? sql`${products.stockLevel} + ${quantity}::numeric`
+                : sql`${products.stockLevel} - ${quantity}::numeric`,
           })
-          .where(eq(products.id, productId))
+          .where(
+            kind === 'receipt'
+              ? eq(products.id, productId)
+              : and(
+                  eq(products.id, productId),
+                  gte(products.stockLevel, sql`${quantity}::numeric`),
+                ),
+          )
           .returning({ unit: products.unit, stockLevel: products.stockLevel });
-        if (!product) throw new ProductNotFoundError();
+        if (!product) {
+          const [current] = await tx
+            .select({ stockLevel: products.stockLevel })
+            .from(products)
+            .where(eq(products.id, productId));
+          if (!current) throw new ProductNotFoundError();
+          throw new InsufficientStockError(current.stockLevel);
+        }
         // Checked after the update, which locks the row, so the Unit cannot
         // change in between; throwing rolls the update back.
         if (product.unit === 'pcs' && !isWholeQuantity(quantity)) {
@@ -75,7 +96,7 @@ export class MovementsService {
           .insert(movements)
           .values({
             productId,
-            kind,
+            kind: kind === 'write-off' ? 'write_off' : 'receipt',
             quantity,
             stockLevelAfter: product.stockLevel,
             comment,
