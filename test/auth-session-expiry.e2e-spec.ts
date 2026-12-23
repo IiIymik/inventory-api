@@ -4,10 +4,8 @@ import type pg from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { createTestApp } from './support/app.js';
-import { createWorker } from './support/cli.js';
+import { createTestWorker, signIn as signInAs } from './support/auth.js';
 import { connectTestDb, truncateAll } from './support/db.js';
-
-const PASSWORD = 'correct horse battery';
 
 describe('Session expiry (e2e)', () => {
   let app: INestApplication<App>;
@@ -16,8 +14,8 @@ describe('Session expiry (e2e)', () => {
   beforeAll(async () => {
     db = connectTestDb();
     await truncateAll(db);
-    expect((await createWorker('anna', PASSWORD)).code).toBe(0);
-    expect((await createWorker('boris', PASSWORD)).code).toBe(0);
+    await createTestWorker('anna');
+    await createTestWorker('boris');
     app = await createTestApp();
   });
 
@@ -39,16 +37,7 @@ describe('Session expiry (e2e)', () => {
   }
 
   async function signIn(username = 'anna'): Promise<SignedIn> {
-    const response = await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ username, password: PASSWORD })
-      .expect(200);
-    const headers = ([] as string[]).concat(
-      response.headers['set-cookie'] ?? [],
-    );
-    const cookie = headers
-      .find((h) => h.startsWith('__Host-session='))!
-      .split(';')[0];
+    const cookie = await signInAs(app, username);
     const sessionId = cookie.slice('__Host-session='.length);
     const idHash = createHash('sha256').update(sessionId).digest('hex');
     return { cookie, idHash };

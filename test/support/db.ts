@@ -6,5 +6,5 @@ export function connectTestDb(): pg.Pool {
 }
 
 export async function truncateAll(db: pg.Pool): Promise<void> {
-  await db.query('truncate table sessions, workers cascade');
+  await db.query('truncate table sessions, workers, products cascade');
 }

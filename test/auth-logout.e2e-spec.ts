@@ -3,10 +3,8 @@ import type pg from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { createTestApp } from './support/app.js';
-import { createWorker } from './support/cli.js';
+import { createTestWorker, signIn as signInAs } from './support/auth.js';
 import { connectTestDb, truncateAll } from './support/db.js';
-
-const PASSWORD = 'correct horse battery';
 
 describe('POST /auth/logout (e2e)', () => {
   let app: INestApplication<App>;
@@ -15,7 +13,7 @@ describe('POST /auth/logout (e2e)', () => {
   beforeAll(async () => {
     db = connectTestDb();
     await truncateAll(db);
-    expect((await createWorker('anna', PASSWORD)).code).toBe(0);
+    await createTestWorker('anna');
     app = await createTestApp();
   });
 
@@ -26,13 +24,7 @@ describe('POST /auth/logout (e2e)', () => {
   });
 
   /** Signs anna in and returns the `name=value` pair of her Session cookie. */
-  async function signIn(): Promise<string> {
-    const response = await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ username: 'anna', password: PASSWORD })
-      .expect(200);
-    return sessionCookie(response.headers)!.split(';')[0];
-  }
+  const signIn = () => signInAs(app, 'anna');
 
   /** The `Set-Cookie` header for the Session cookie, if the response has one. */
   function sessionCookie(headers: Record<string, unknown>): string | undefined {
