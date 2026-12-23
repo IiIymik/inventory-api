@@ -79,3 +79,58 @@ export const products = pgTable(
     check('products_stock_level_non_negative', sql`${table.stockLevel} >= 0`),
   ],
 );
+
+/** The two kinds of Movement (GLOSSARY.md). The API spells `write_off` as `write-off`. */
+export const movementKindEnum = pgEnum('movement_kind', [
+  'receipt',
+  'write_off',
+]);
+
+/**
+ * The append-only ledger of Movements: rows are inserted, never updated or
+ * deleted. Each one is inserted in the same transaction as the update of its
+ * Product's Stock level, and records the level that update returned
+ * (docs/adr/0004-stock-level-stored-with-the-product.md). `recorded_at` comes
+ * from the database clock only.
+ */
+export const movements = pgTable(
+  'movements',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'restrict' }),
+    kind: movementKindEnum('kind').notNull(),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    stockLevelAfter: numeric('stock_level_after', {
+      precision: 12,
+      scale: 3,
+    }).notNull(),
+    comment: text('comment'),
+    recordedBy: uuid('recorded_by')
+      .notNull()
+      .references(() => workers.id, { onDelete: 'restrict' }),
+    recordedAt: timestamp('recorded_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    // Serves a Product's history, newest first.
+    index('movements_product_recorded_at_idx').on(
+      table.productId,
+      table.recordedAt.desc(),
+      table.id.desc(),
+    ),
+    // Keeps the restrict check cheap when a Worker is deleted.
+    index('movements_recorded_by_idx').on(table.recordedBy),
+    check('movements_quantity_positive', sql`${table.quantity} > 0`),
+    check(
+      'movements_stock_level_after_non_negative',
+      sql`${table.stockLevelAfter} >= 0`,
+    ),
+    check(
+      'movements_comment_length',
+      sql`char_length(${table.comment}) <= 500`,
+    ),
+  ],
+);

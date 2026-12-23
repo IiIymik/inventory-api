@@ -1,0 +1,430 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2eb5b668-42e8-49e1-94d0-b9a0fe928923",
+  "prevIds": [
+    "e631de99-e692-49d7-8bad-2fb10825550d"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "movement_kind"
+      ],
+      "writes": [
+        "s|enum|public.movement_kind",
+        "n|enum|public.movement_kind",
+        "e|enum|public.movement_kind",
+        "n|type|public.movement_kind"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "movements"
+      ],
+      "writes": [
+        "s|tbl|public.movements",
+        "n|tbl|public.movements",
+        "e|tbl|public.movements",
+        "n|rel|public.movements",
+        "n|type|public.movements",
+        "n|rel|public.movements_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.movement_kind"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "movements",
+        "movements_product_recorded_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.movements_product_recorded_at_idx",
+        "n|idx|public.movements_product_recorded_at_idx",
+        "e|idx|public.movements_product_recorded_at_idx",
+        "n|rel|public.movements_product_recorded_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.movements",
+        "n|sch|public",
+        "n|col|public.movements.product_id",
+        "n|col|public.movements.recorded_at",
+        "n|col|public.movements.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "movements",
+        "movements_recorded_by_idx"
+      ],
+      "writes": [
+        "s|idx|public.movements_recorded_by_idx",
+        "n|idx|public.movements_recorded_by_idx",
+        "e|idx|public.movements_recorded_by_idx",
+        "n|rel|public.movements_recorded_by_idx"
+      ],
+      "reads": [
+        "n|tbl|public.movements",
+        "n|sch|public",
+        "n|col|public.movements.recorded_by"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "movements"
+      ],
+      "writes": [
+        "s|fk|public.movements.movements_product_id_products_id_fkey",
+        "n|fk|public.movements.movements_product_id_products_id_fkey",
+        "e|fk|public.movements.movements_product_id_products_id_fkey",
+        "n|con|public.movements.movements_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.movements",
+        "n|sch|public",
+        "n|tbl|public.products",
+        "n|sch|public",
+        "n|col|public.movements.product_id",
+        "n|col|public.products.id",
+        "e|uniqueness|public.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "movements"
+      ],
+      "writes": [
+        "s|fk|public.movements.movements_recorded_by_workers_id_fkey",
+        "n|fk|public.movements.movements_recorded_by_workers_id_fkey",
+        "e|fk|public.movements.movements_recorded_by_workers_id_fkey",
+        "n|con|public.movements.movements_recorded_by_workers_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.movements",
+        "n|sch|public",
+        "n|tbl|public.workers",
+        "n|sch|public",
+        "n|col|public.movements.recorded_by",
+        "n|col|public.workers.id",
+        "e|uniqueness|public.workers.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "movements",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "movement_kind",
+        "values": [
+          "receipt",
+          "write_off"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "product_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "kind",
+        "type": "movement_kind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "quantity",
+        "type": "numeric(12,3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "stock_level_after",
+        "type": "numeric(12,3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "comment",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "recorded_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "recorded_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "movements_product_recorded_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "product_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "recorded_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "movements_recorded_by_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "recorded_by",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "movements_product_id_products_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "product_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "products",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "movements_recorded_by_workers_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "recorded_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "workers",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "movements_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "movements_quantity_positive",
+        "value": "\"quantity\" > 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "movements_stock_level_after_non_negative",
+        "value": "\"stock_level_after\" >= 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "movements",
+        "name": "movements_comment_length",
+        "value": "char_length(\"comment\") <= 500",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

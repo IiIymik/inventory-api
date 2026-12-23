@@ -1,6 +1,6 @@
 # inventory-api
 
-Inventory API for a small shop. So far it has configuration, database connection, migrations, tests, a health check, Worker sign-in and sign-out, and the Product catalogue. Stock cannot be moved yet, so every Stock level is zero.
+Inventory API for a small shop. So far it has configuration, database connection, migrations, tests, a health check, Worker sign-in and sign-out, the Product catalogue and Receipts. Stock cannot be written off yet.
 
 Stack: TypeScript, NestJS 12, Drizzle ORM, PostgreSQL 16. See [docs/adr](docs/adr) for the decisions behind it.
 
@@ -173,7 +173,7 @@ A Product looks like this:
 }
 ```
 
-`stockLevel` is a decimal string with three decimals, so no rounding creeps in. It starts at `"0.000"` and only Movements will change it; nothing in a request body sets it.
+`stockLevel` is a decimal string with three decimals, so no rounding creeps in. It starts at `"0.000"` and only [Movements](#movements) change it; nothing in a request body sets it.
 
 Rules for the fields:
 
@@ -206,6 +206,49 @@ The list is not paginated and includes Products with zero stock.
 - `409 {"statusCode":409,"code":"sku_taken","message":"SKU \"ab-1\" is taken"}` when another Product has the SKU in any letter case, on create or edit.
 - `401` without a valid Session, `415` for a body that is not `application/json`.
 
+## Movements
+
+A Movement records a change to one Product's Stock level, made by the signed-in Worker. So far the only kind is the Receipt, which brings stock in. Movements are append-only: there is no endpoint to edit or delete one. Every endpoint needs a Session, and writes are [JSON-only](#json-only-writes).
+
+A Movement looks like this:
+
+```json
+{
+  "id": "0b7e…",
+  "kind": "receipt",
+  "quantity": "2.500",
+  "stockLevelAfter": "2.500",
+  "comment": "Invoice 2026-114",
+  "recordedAt": "2026-12-23T18:30:00.000Z",
+  "recordedBy": { "id": "…", "username": "anna" }
+}
+```
+
+`stockLevelAfter` is the Product's Stock level once the Movement is recorded. `recordedAt` is the database's clock; a request cannot set it. The Stock level update and the Movement are written in one transaction ([ADR 0004](docs/adr/0004-stock-level-stored-with-the-product.md)).
+
+Rules for the body:
+
+- `quantity`: a JSON number or a string, greater than 0, with at most 3 decimals and at most 999999999.999 (`numeric(12,3)`). A whole number for a `pcs` Product. `2.5`, `"2.5"` and `"2.500"` are the same quantity.
+- `comment`: optional, trimmed, at most 500 characters. Empty or `null` is stored as `null`.
+
+### Endpoints
+
+| Request                                                | Answer            |
+| ------------------------------------------------------ | ----------------- |
+| `POST /products/:id/receipts` `{ quantity, comment? }` | `201` the Receipt |
+
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/products/6f1c…/receipts \
+  -H 'Content-Type: application/json' \
+  -d '{"quantity":"2.5","comment":"Invoice 2026-114"}'
+```
+
+### Errors
+
+- `400` with a `message` array naming the bad field, e.g. `["quantity: Quantity must be a whole number for a pcs Product"]`. Unknown fields, `recordedAt` among them, are refused too, and so is a Receipt that would take the Stock level past 999999999.999.
+- `404 {"statusCode":404,"message":"Product not found","error":"Not Found"}` for an unknown or malformed Product id.
+- `401` without a valid Session, `415` for a body that is not `application/json`.
+
 ## Project structure
 
 ```
@@ -218,7 +261,8 @@ src/
   workers/             Worker table access, username and password rules
   auth/                Sessions, login, logout, GET /auth/me, the global Session guard,
                        @Public(), @CurrentWorker(), the unknown-route filter
-  products/            the Product catalogue: /products endpoints, field rules, errors
+  products/            the Product catalogue and its Movements: /products endpoints,
+                       field and quantity rules, errors
   common/              zod validation pipe, the JSON-only body check
   setup-app.ts         global app setup shared by main.ts and the e2e tests
   cli/                 pnpm worker:create
