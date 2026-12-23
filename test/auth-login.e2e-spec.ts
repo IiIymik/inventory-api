@@ -1,11 +1,18 @@
 import { createHash } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { verify } from '@node-rs/argon2';
 import type pg from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { createTestApp } from './support/app.js';
 import { createWorker } from './support/cli.js';
 import { connectTestDb, truncateAll } from './support/db.js';
+
+// The real verify, wrapped so a test can see what the app verified against.
+vi.mock('@node-rs/argon2', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@node-rs/argon2')>();
+  return { ...original, verify: vi.fn(original.verify) };
+});
 
 const PASSWORD = 'correct horse battery';
 const INVALID_CREDENTIALS = {
@@ -142,25 +149,25 @@ describe('POST /auth/login (e2e)', () => {
   });
 
   it('spends a password verification on an unknown username too', async () => {
-    // An argon2id verification takes ~20 ms here, a login without one ~2 ms.
-    // Both cases must stay above a floor well clear of the latter, so the
-    // response time does not tell whether the username exists.
-    const FLOOR_MS = 10;
-    async function fastest(body: object): Promise<number> {
-      const times: number[] = [];
-      for (let i = 0; i < 3; i++) {
-        const start = performance.now();
-        await login(body).expect(401);
-        times.push(performance.now() - start);
-      }
-      return Math.min(...times);
-    }
+    // Verifying against a dummy hash makes an unknown username cost as much as
+    // a wrong password, so the response time does not tell whether it exists.
+    const { rows } = await db.query<{ password_hash: string }>(
+      `select password_hash from workers where username = 'anna'`,
+    );
+    const annaHash = rows[0].password_hash;
+    const verifySpy = vi.mocked(verify);
 
-    const wrongPassword = await fastest({ username: 'anna', password: 'nope' });
-    const unknownUser = await fastest({ username: 'boris', password: 'nope' });
+    verifySpy.mockClear();
+    await login({ username: 'anna', password: 'nope' }).expect(401);
+    expect(verifySpy).toHaveBeenCalledExactlyOnceWith(annaHash, 'nope');
 
-    expect(wrongPassword).toBeGreaterThan(FLOOR_MS);
-    expect(unknownUser).toBeGreaterThan(FLOOR_MS);
+    verifySpy.mockClear();
+    await login({ username: 'boris', password: 'nope' }).expect(401);
+    expect(verifySpy).toHaveBeenCalledOnce();
+    const [dummyHash, password] = verifySpy.mock.calls[0];
+    expect(password).toBe('nope');
+    expect(dummyHash).toMatch(/^\$argon2id\$/);
+    expect(dummyHash).not.toBe(annaHash);
   });
 
   it.each([
