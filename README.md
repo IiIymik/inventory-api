@@ -130,7 +130,9 @@ curl -b cookies.txt http://localhost:3000/auth/me
 ```
 
 - `200 {"id":"…","username":"anna"}` for the signed-in Worker.
-- `401 {"statusCode":401,"message":"Unauthorized"}` without a cookie or with an unknown Session ID, on this and every other protected endpoint. The answer never says why.
+- `401 {"statusCode":401,"message":"Unauthorized"}` without a cookie, with an unknown Session ID or with an expired Session, on this and every other protected endpoint. The answer never says why.
+
+A Session expires 15 minutes after the Worker's last request (Idle timeout) or 8 hours after sign-in (Absolute lifetime), whichever comes first; the Worker then signs in again. Every successful protected request restarts the Idle timeout. An expired Session is deleted when a request presents it, and every sign-in deletes all expired Sessions.
 
 Each sign-in starts its own Session, so a Worker can be signed in from several places at once. Unknown routes still answer `404`, with or without a Session.
 
