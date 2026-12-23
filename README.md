@@ -1,6 +1,6 @@
 # inventory-api
 
-Inventory API for a small shop. So far it has configuration, database connection, migrations, tests, a health check, Worker sign-in and sign-out, the Product catalogue, Receipts and Movement history. Stock cannot be written off yet.
+Inventory API for a small shop. So far it has configuration, database connection, migrations, tests, a health check, Worker sign-in and sign-out, the Product catalogue, Receipts, Write-offs and Movement history.
 
 Stack: TypeScript, NestJS 12, Drizzle ORM, PostgreSQL 16. See [docs/adr](docs/adr) for the decisions behind it.
 
@@ -208,7 +208,7 @@ The list is not paginated and includes Products with zero stock.
 
 ## Movements
 
-A Movement records a change to one Product's Stock level, made by the signed-in Worker. So far the only kind is the Receipt, which brings stock in. Movements are append-only: there is no endpoint to edit or delete one. Every endpoint needs a Session, and writes are [JSON-only](#json-only-writes).
+A Movement records a change to one Product's Stock level, made by the signed-in Worker. It is either a Receipt, which brings stock in, or a Write-off, which takes it out. Movements are append-only: there is no endpoint to edit or delete one. A mistake is fixed by a Correction, a Movement the other way: a Write-off for a Receipt recorded in excess, or a Receipt for a Write-off recorded in excess. Both stay in the history. Every endpoint needs a Session, and writes are [JSON-only](#json-only-writes).
 
 A Movement looks like this:
 
@@ -224,7 +224,7 @@ A Movement looks like this:
 }
 ```
 
-`stockLevelAfter` is the Product's Stock level once the Movement is recorded. `recordedAt` is the database's clock; a request cannot set it. The Stock level update and the Movement are written in one transaction ([ADR 0004](docs/adr/0004-stock-level-stored-with-the-product.md)).
+`kind` is `"receipt"` or `"write-off"`. `stockLevelAfter` is the Product's Stock level once the Movement is recorded. `recordedAt` is the database's clock; a request cannot set it. The Stock level update and the Movement are written in one transaction ([ADR 0004](docs/adr/0004-stock-level-stored-with-the-product.md)).
 
 Rules for the body:
 
@@ -233,15 +233,26 @@ Rules for the body:
 
 ### Endpoints
 
-| Request                                                | Answer                                         |
-| ------------------------------------------------------ | ---------------------------------------------- |
-| `POST /products/:id/receipts` `{ quantity, comment? }` | `201` the Receipt                              |
-| `GET /products/:id/movements?limit&offset`             | `200` a page of the Product's Movement history |
+| Request                                                  | Answer                                         |
+| -------------------------------------------------------- | ---------------------------------------------- |
+| `POST /products/:id/receipts` `{ quantity, comment? }`   | `201` the Receipt                              |
+| `POST /products/:id/write-offs` `{ quantity, comment? }` | `201` the Write-off                            |
+| `GET /products/:id/movements?limit&offset`               | `200` a page of the Product's Movement history |
 
 ```bash
 curl -b cookies.txt -X POST http://localhost:3000/products/6f1c…/receipts \
   -H 'Content-Type: application/json' \
   -d '{"quantity":"2.5","comment":"Invoice 2026-114"}'
+```
+
+### Write-offs
+
+The Stock level never goes negative. A Write-off goes through only if the Stock level covers its quantity, and writing off exactly the Stock level is allowed and leaves `"0.000"`. When two Workers write off the same Product at once, the database checks them one after the other, so the second sees what the first left. One conditional update does both the check and the decrease ([ADR 0004](docs/adr/0004-stock-level-stored-with-the-product.md)). A refused Write-off changes nothing and adds nothing to the history.
+
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/products/6f1c…/write-offs \
+  -H 'Content-Type: application/json' \
+  -d '{"quantity":3,"comment":"Damaged in transit"}'
 ```
 
 ### Movement history
@@ -260,6 +271,7 @@ curl -b cookies.txt 'http://localhost:3000/products/6f1c…/movements?limit=20&o
 - `400` with a `message` array naming the bad field, e.g. `["quantity: Quantity must be a whole number for a pcs Product"]`. Unknown fields, `recordedAt` among them, are refused too, and so is a Receipt that would take the Stock level past 999999999.999.
 - `400` for a `limit` or `offset` that is not a whole number in its range, e.g. `["limit: Limit must be at most 200"]`, and for an unknown query parameter, e.g. `["query: Unrecognized key: \"limt\""]`.
 - `404 {"statusCode":404,"message":"Product not found","error":"Not Found"}` for an unknown or malformed Product id.
+- `409 {"statusCode":409,"code":"insufficient_stock","message":"Not enough stock: the Stock level is 2.000","stockLevel":"2.000"}` for a Write-off of more than the Stock level. `stockLevel` is the current Stock level, so the client can say how much is there.
 - `401` without a valid Session, `415` for a body that is not `application/json`.
 
 ## Project structure
