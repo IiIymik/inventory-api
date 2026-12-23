@@ -3,6 +3,7 @@
 import { sql } from 'drizzle-orm';
 import {
   check,
+  foreignKey,
   index,
   numeric,
   pgEnum,
@@ -80,6 +81,13 @@ export const products = pgTable(
   ],
 );
 
+/**
+ * The restrict reference from a Movement to its Product, named where a
+ * deletion it refuses is caught.
+ */
+export const MOVEMENTS_PRODUCT_FOREIGN_KEY =
+  'movements_product_id_products_id_fkey';
+
 /** The two kinds of Movement (GLOSSARY.md). The API spells `write_off` as `write-off`. */
 export const movementKindEnum = pgEnum('movement_kind', [
   'receipt',
@@ -97,9 +105,7 @@ export const movements = pgTable(
   'movements',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    productId: uuid('product_id')
-      .notNull()
-      .references(() => products.id, { onDelete: 'restrict' }),
+    productId: uuid('product_id').notNull(),
     kind: movementKindEnum('kind').notNull(),
     quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
     stockLevelAfter: numeric('stock_level_after', {
@@ -115,6 +121,11 @@ export const movements = pgTable(
       .defaultNow(),
   },
   (table) => [
+    foreignKey({
+      name: MOVEMENTS_PRODUCT_FOREIGN_KEY,
+      columns: [table.productId],
+      foreignColumns: [products.id],
+    }).onDelete('restrict'),
     // Serves a Product's history, newest first.
     index('movements_product_recorded_at_idx').on(
       table.productId,

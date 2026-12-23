@@ -50,7 +50,10 @@ export class ProductsController {
     return this.products.get(id);
   }
 
-  /** `200` the Product with the fields given changed; `409 sku_taken`. */
+  /**
+   * `200` the Product with the fields given changed; `409 sku_taken`, and
+   * `409 product_has_movements` for a new SKU or Unit once it has a Movement.
+   */
   @Patch(':id')
   edit(
     @Param('id', ProductIdPipe) id: string,
@@ -59,7 +62,7 @@ export class ProductsController {
     return this.products.edit(id, body);
   }
 
-  /** `204`: the Product is deleted. */
+  /** `204`: the Product is deleted; `409 product_has_movements` once it has a Movement. */
   @Delete(':id')
   @HttpCode(204)
   delete(@Param('id', ProductIdPipe) id: string): Promise<void> {

@@ -11,6 +11,7 @@ import type { Response } from 'express';
 import {
   InsufficientStockError,
   InvalidMovementError,
+  ProductHasMovementsError,
   ProductNotFoundError,
   SkuTakenError,
 } from './product-errors.js';
@@ -19,7 +20,8 @@ type ProductError =
   | ProductNotFoundError
   | SkuTakenError
   | InvalidMovementError
-  | InsufficientStockError;
+  | InsufficientStockError
+  | ProductHasMovementsError;
 
 /**
  * Answers the Products and Movements services' errors: `404` for an unknown
@@ -32,6 +34,7 @@ type ProductError =
   SkuTakenError,
   InvalidMovementError,
   InsufficientStockError,
+  ProductHasMovementsError,
 )
 export class ProductErrorsFilter implements ExceptionFilter {
   catch(error: ProductError, host: ArgumentsHost): void {
@@ -57,6 +60,13 @@ function toHttpException(error: ProductError): HttpException {
       code: 'insufficient_stock',
       message: error.message,
       stockLevel: error.stockLevel,
+    });
+  }
+  if (error instanceof ProductHasMovementsError) {
+    return new ConflictException({
+      statusCode: 409,
+      code: 'product_has_movements',
+      message: error.message,
     });
   }
   return new ConflictException({

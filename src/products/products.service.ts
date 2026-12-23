@@ -2,9 +2,21 @@ import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { eq, sql } from 'drizzle-orm';
 import type { Database } from '../database/database.js';
-import { PRODUCTS_SKU_UNIQUE_INDEX, products } from '../database/schema.js';
-import { isUniqueViolation } from '../database/pg-errors.js';
-import { ProductNotFoundError, SkuTakenError } from './product-errors.js';
+import {
+  MOVEMENTS_PRODUCT_FOREIGN_KEY,
+  movements,
+  PRODUCTS_SKU_UNIQUE_INDEX,
+  products,
+} from '../database/schema.js';
+import {
+  isForeignKeyViolation,
+  isUniqueViolation,
+} from '../database/pg-errors.js';
+import {
+  ProductHasMovementsError,
+  ProductNotFoundError,
+  SkuTakenError,
+} from './product-errors.js';
 import type { NewProduct, ProductChanges } from './product-schemas.js';
 
 /** A Product as stored and answered, with its Stock level. */
@@ -30,6 +42,19 @@ async function guardSku<T>(
     }
     throw error;
   }
+}
+
+/** True once the Product has its first Movement. */
+async function hasMovements(
+  db: Pick<Database, 'select'>,
+  productId: string,
+): Promise<boolean> {
+  const [movement] = await db
+    .select({ id: movements.id })
+    .from(movements)
+    .where(eq(movements.productId, productId))
+    .limit(1);
+  return movement !== undefined;
 }
 
 /**
@@ -71,28 +96,57 @@ export class ProductsService {
 
   /**
    * Changes the fields given and answers the Product. Throws
-   * ProductNotFoundError for an unknown id and SkuTakenError when the new
-   * SKU is another Product's in any letter case.
+   * ProductNotFoundError for an unknown id, SkuTakenError when the new SKU is
+   * another Product's in any letter case, and ProductHasMovementsError when
+   * the SKU or Unit would change on a Product with a Movement; a refused edit
+   * changes nothing. A SKU or Unit equal to the current one is no change.
    */
   async edit(id: string, changes: ProductChanges): Promise<Product> {
     if (Object.keys(changes).length === 0) return this.get(id);
-    const [edited] = await guardSku(changes.sku, () =>
-      this.db
-        .update(products)
-        .set(changes)
-        .where(eq(products.id, id))
-        .returning(),
+    return guardSku(changes.sku, () =>
+      this.db.transaction(async (tx) => {
+        // Recording a Movement updates this row first (ADR 0004), so the
+        // lock makes a first Movement and this edit take turns.
+        const [current] = await tx
+          .select()
+          .from(products)
+          .where(eq(products.id, id))
+          .for('update');
+        if (!current) throw new ProductNotFoundError();
+        const changesSkuOrUnit =
+          (changes.sku !== undefined && changes.sku !== current.sku) ||
+          (changes.unit !== undefined && changes.unit !== current.unit);
+        if (changesSkuOrUnit && (await hasMovements(tx, id))) {
+          throw new ProductHasMovementsError();
+        }
+        const [edited] = await tx
+          .update(products)
+          .set(changes)
+          .where(eq(products.id, id))
+          .returning();
+        return edited;
+      }),
     );
-    if (!edited) throw new ProductNotFoundError();
-    return edited;
   }
 
-  /** Throws ProductNotFoundError when no Product has the id. */
+  /**
+   * Throws ProductNotFoundError when no Product has the id and
+   * ProductHasMovementsError when it has a Movement, which the database's
+   * restrict reference refuses to orphan.
+   */
   async delete(id: string): Promise<void> {
-    const deleted = await this.db
-      .delete(products)
-      .where(eq(products.id, id))
-      .returning({ id: products.id });
+    let deleted: { id: string }[];
+    try {
+      deleted = await this.db
+        .delete(products)
+        .where(eq(products.id, id))
+        .returning({ id: products.id });
+    } catch (error) {
+      if (isForeignKeyViolation(error, MOVEMENTS_PRODUCT_FOREIGN_KEY)) {
+        throw new ProductHasMovementsError();
+      }
+      throw error;
+    }
     if (deleted.length === 0) throw new ProductNotFoundError();
   }
 }

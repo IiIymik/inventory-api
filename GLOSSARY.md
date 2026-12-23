@@ -25,7 +25,7 @@ _Avoid_: Max session age
 The shop has one warehouse, so stock belongs to a Product, not to a place.
 
 **Product**:
-A kind of goods the shop keeps in the warehouse, identified by its SKU.
+A kind of goods the shop keeps in the warehouse, identified by its SKU. Once it has a Movement, its SKU and Unit are fixed and it cannot be deleted.
 _Avoid_: Item, Goods, Article
 
 **SKU**:
