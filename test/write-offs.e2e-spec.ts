@@ -215,6 +215,18 @@ describe('Write-offs (e2e)', () => {
       expect(await stockLevel(productId)).toBe('5.000');
     });
 
+    it('answers 400, not 409, to a fractional pcs quantity over the Stock level', async () => {
+      const productId = await aProductWithStock('2');
+
+      const response = await recordWriteOff(productId, { quantity: '2.5' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.message).toEqual([
+        expect.stringMatching(/^quantity: .*whole number/),
+      ]);
+      expect(await stockLevel(productId)).toBe('2.000');
+    });
+
     it.each([
       ['quantity', 'is missing', {}],
       ['quantity', 'is 0', { quantity: 0 }],
