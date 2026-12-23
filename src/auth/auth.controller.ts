@@ -4,16 +4,23 @@ import {
   Get,
   HttpCode,
   Post,
+  Req,
   Res,
   UnauthorizedException,
+  UseFilters,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { type Worker, WorkersService } from '../workers/workers.service.js';
+import { ClearSessionCookieFilter } from './clear-session-cookie.filter.js';
 import { CurrentWorker } from './current-worker.decorator.js';
 import { Public } from './public.decorator.js';
-import { SESSION_COOKIE, SESSION_COOKIE_OPTIONS } from './session.constants.js';
+import {
+  CLEARED_SESSION_COOKIE_OPTIONS,
+  SESSION_COOKIE,
+  SESSION_COOKIE_OPTIONS,
+} from './session.constants.js';
 import { SessionsService } from './sessions.service.js';
 
 const loginSchema = z.object({
@@ -53,5 +60,21 @@ export class AuthController {
   @Get('me')
   me(@CurrentWorker() worker: Worker): Worker {
     return worker;
+  }
+
+  /**
+   * `204`: deletes the current Session and clears its cookie. `401` without a
+   * valid Session, still clearing the cookie.
+   */
+  @Post('logout')
+  @HttpCode(204)
+  @UseFilters(ClearSessionCookieFilter)
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    // The guard has checked that this cookie names a Session.
+    await this.sessions.delete(req.cookies[SESSION_COOKIE] as string);
+    res.cookie(SESSION_COOKIE, '', CLEARED_SESSION_COOKIE_OPTIONS);
   }
 }
