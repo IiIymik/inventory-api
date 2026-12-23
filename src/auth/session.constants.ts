@@ -16,3 +16,9 @@ export const SESSION_COOKIE_OPTIONS = {
   path: '/',
   maxAge: ABSOLUTE_LIFETIME_MS,
 } as const satisfies CookieOptions;
+
+/** Attributes that make the browser drop the Session cookie at once. */
+export const CLEARED_SESSION_COOKIE_OPTIONS = {
+  ...SESSION_COOKIE_OPTIONS,
+  maxAge: 0,
+} as const satisfies CookieOptions;

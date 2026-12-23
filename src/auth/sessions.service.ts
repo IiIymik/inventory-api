@@ -36,4 +36,11 @@ export class SessionsService {
       .where(eq(sessions.idHash, hashSessionId(sessionId)));
     return worker;
   }
+
+  /** Ends the Session with this ID; the Worker's other Sessions stay alive. */
+  async delete(sessionId: string): Promise<void> {
+    await this.db
+      .delete(sessions)
+      .where(eq(sessions.idHash, hashSessionId(sessionId)));
+  }
 }
