@@ -6,17 +6,35 @@ const MAX_DECIMALS = 3;
 /** The largest quantity, and Stock level, that fits `numeric(12,3)`. */
 export const MAX_QUANTITY = '999999999.999';
 const DECIMAL = /^(\d+)(?:\.(\d+))?$/;
+/**
+ * The longest quantity text read at all, leading and trailing zeros
+ * included. Checked before any regex runs, so a huge string cannot cost
+ * more than this.
+ */
+const MAX_QUANTITY_LENGTH = 32;
+
+/** The text without its trailing `0`s, in one linear pass. */
+function trimTrailingZeros(text: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '0') end--;
+  return text.slice(0, end);
+}
 
 /**
  * The canonical decimal string for a quantity, without leading zeros or
  * trailing fractional zeros (`" 02.50 "` → `"2.5"`), or the rule it breaks.
  */
 function parseQuantity(text: string): { quantity: string } | { error: string } {
+  if (text.length > MAX_QUANTITY_LENGTH) {
+    return {
+      error: `Quantity must be at most ${MAX_QUANTITY_LENGTH} characters`,
+    };
+  }
   if (text.startsWith('-')) return { error: 'Quantity must be greater than 0' };
   const match = DECIMAL.exec(text);
   if (!match) return { error: 'Quantity must be a decimal number' };
   const whole = match[1].replace(/^0+(?=\d)/, '');
-  const fraction = (match[2] ?? '').replace(/0+$/, '');
+  const fraction = trimTrailingZeros(match[2] ?? '');
   if (fraction.length > MAX_DECIMALS) {
     return { error: `Quantity must have at most ${MAX_DECIMALS} decimals` };
   }

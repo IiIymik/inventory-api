@@ -209,6 +209,11 @@ describe('Receipts (e2e)', () => {
         { quantity: '1000000000' },
       ],
       ['quantity', 'is not a number', { quantity: 'two' }],
+      [
+        'quantity',
+        'is over 32 characters',
+        { quantity: `1.${'0'.repeat(31)}` },
+      ],
       ['quantity', 'is in exponent notation', { quantity: '1e3' }],
       ['quantity', 'is null', { quantity: null }],
       ['quantity', 'is a boolean', { quantity: true }],
@@ -257,6 +262,18 @@ describe('Receipts (e2e)', () => {
         expect.stringMatching(/^quantity: /),
       ]);
       expect(await stockLevel(productId)).toBe('999999999.999');
+    });
+
+    it('refuses a huge quantity quickly', async () => {
+      const productId = await aProduct('kg');
+      const started = Date.now();
+
+      const response = await recordReceipt(productId, {
+        quantity: `1.${'0'.repeat(90_000)}1`,
+      });
+
+      expect(response.status).toBe(400);
+      expect(Date.now() - started).toBeLessThan(1000);
     });
 
     it('answers 415 to a body that is not JSON', async () => {
