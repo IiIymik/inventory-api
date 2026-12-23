@@ -32,3 +32,15 @@ export class InsufficientStockError extends Error {
     super(`Not enough stock: the Stock level is ${stockLevel}`);
   }
 }
+
+/**
+ * A change to the SKU or Unit, or a deletion, of a Product that has a
+ * Movement: its history must keep meaning what it meant.
+ */
+export class ProductHasMovementsError extends Error {
+  constructor() {
+    super(
+      'The Product has Movements, so its SKU and Unit are fixed and it cannot be deleted',
+    );
+  }
+}

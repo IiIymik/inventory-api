@@ -27,3 +27,15 @@ export function isUniqueViolation(error: unknown, constraint: string): boolean {
 export function isNumericOverflow(error: unknown): boolean {
   return findPgError(error)?.code === '22003';
 }
+
+/**
+ * True for Postgres' foreign key violation (23503) of the named constraint:
+ * here, deleting a row that another table's restrict reference still needs.
+ */
+export function isForeignKeyViolation(
+  error: unknown,
+  constraint: string,
+): boolean {
+  const pgError = findPgError(error);
+  return pgError?.code === '23503' && pgError.constraint === constraint;
+}

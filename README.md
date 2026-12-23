@@ -181,6 +181,8 @@ Rules for the fields:
 - `sku`: trimmed, 1–64 characters of `A–Z`, `a–z`, `0–9`, `-`, `_`, `.`. Stored in the letter case typed, unique regardless of case: `ab-1` is taken once `AB-1` exists.
 - `unit`: one of `pcs`, `kg`, `l`, `m`. A new Unit needs a migration.
 
+Once a Product has its first [Movement](#movements), its SKU and Unit are fixed and it cannot be deleted, so its history keeps meaning what it meant. Its name can still change. Until then everything stays editable, so set-up mistakes are cheap to fix. Sending the current SKU or Unit unchanged is not a change; a new letter case of the SKU is.
+
 ### Endpoints
 
 | Request                                        | Answer                                           |
@@ -204,6 +206,7 @@ The list is not paginated and includes Products with zero stock.
 - `400` with a `message` array naming each bad field, e.g. `["sku: SKU must be 1–64 characters of …"]`. Unknown fields, `stockLevel` among them, are refused too.
 - `404 {"statusCode":404,"message":"Product not found","error":"Not Found"}` for an unknown id, and for a malformed one.
 - `409 {"statusCode":409,"code":"sku_taken","message":"SKU \"ab-1\" is taken"}` when another Product has the SKU in any letter case, on create or edit.
+- `409 {"statusCode":409,"code":"product_has_movements","message":"The Product has Movements, so its SKU and Unit are fixed and it cannot be deleted"}` for a `PATCH` that changes the SKU or Unit, or a `DELETE`, of a Product with a Movement. A refused `PATCH` changes nothing, not even a `name` sent with it.
 - `401` without a valid Session, `415` for a body that is not `application/json`.
 
 ## Movements

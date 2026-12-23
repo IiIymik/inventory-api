@@ -11,6 +11,7 @@ import type { Response } from 'express';
 import {
   InsufficientStockError,
   InvalidMovementError,
+  ProductHasMovementsError,
   ProductNotFoundError,
   SkuTakenError,
 } from './product-errors.js';
@@ -19,19 +20,22 @@ type ProductError =
   | ProductNotFoundError
   | SkuTakenError
   | InvalidMovementError
-  | InsufficientStockError;
+  | InsufficientStockError
+  | ProductHasMovementsError;
 
 /**
  * Answers the Products and Movements services' errors: `404` for an unknown
  * Product, `400` naming the field for a Movement that breaks a rule, and
  * `409 { statusCode, code, message }` for a conflict, with a `code` a client
- * can act on; `insufficient_stock` adds the current `stockLevel`.
+ * can act on: `sku_taken`, `product_has_movements`, or `insufficient_stock`,
+ * which adds the current `stockLevel`.
  */
 @Catch(
   ProductNotFoundError,
   SkuTakenError,
   InvalidMovementError,
   InsufficientStockError,
+  ProductHasMovementsError,
 )
 export class ProductErrorsFilter implements ExceptionFilter {
   catch(error: ProductError, host: ArgumentsHost): void {
@@ -52,16 +56,26 @@ function toHttpException(error: ProductError): HttpException {
     return new BadRequestException([`${error.field}: ${error.message}`]);
   }
   if (error instanceof InsufficientStockError) {
-    return new ConflictException({
-      statusCode: 409,
-      code: 'insufficient_stock',
-      message: error.message,
+    return conflict('insufficient_stock', error, {
       stockLevel: error.stockLevel,
     });
   }
+  if (error instanceof ProductHasMovementsError) {
+    return conflict('product_has_movements', error);
+  }
+  return conflict('sku_taken', error);
+}
+
+/** A `409 { statusCode, code, message }`, plus any fields the code adds. */
+function conflict(
+  code: string,
+  error: Error,
+  extra: object = {},
+): ConflictException {
   return new ConflictException({
     statusCode: 409,
-    code: 'sku_taken',
+    code,
     message: error.message,
+    ...extra,
   });
 }
