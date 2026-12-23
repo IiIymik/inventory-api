@@ -94,3 +94,35 @@ export const recordMovementSchema = z.strictObject({
 
 /** A Movement to record: its canonical quantity and its comment or null. */
 export type MovementRequest = z.infer<typeof recordMovementSchema>;
+
+/** The most Movements one page of history answers, and the default page size. */
+export const MAX_HISTORY_LIMIT = 200;
+export const DEFAULT_HISTORY_LIMIT = 50;
+
+/**
+ * A whole number of at most 9 digits from the query string, between `min`
+ * and `max`. Signs, decimals, exponents and repeated parameters are refused.
+ */
+function queryInteger(name: string, min: number, max: number) {
+  return z
+    .string({ error: `${name} must be a whole number` })
+    .regex(/^\d{1,9}$/, `${name} must be a whole number`)
+    .transform(Number)
+    .pipe(
+      z
+        .number()
+        .min(min, `${name} must be at least ${min}`)
+        .max(max, `${name} must be at most ${max}`),
+    );
+}
+
+/** The query of `GET /products/:id/movements`: `limit` 1–200 (50), `offset` ≥ 0 (0). */
+export const historyQuerySchema = z.object({
+  limit: queryInteger('Limit', 1, MAX_HISTORY_LIMIT).default(
+    DEFAULT_HISTORY_LIMIT,
+  ),
+  offset: queryInteger('Offset', 0, Number.MAX_SAFE_INTEGER).default(0),
+});
+
+/** One page of a Product's history: how many Movements, after how many. */
+export type HistoryPage = z.infer<typeof historyQuerySchema>;

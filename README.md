@@ -1,6 +1,6 @@
 # inventory-api
 
-Inventory API for a small shop. So far it has configuration, database connection, migrations, tests, a health check, Worker sign-in and sign-out, the Product catalogue and Receipts. Stock cannot be written off yet.
+Inventory API for a small shop. So far it has configuration, database connection, migrations, tests, a health check, Worker sign-in and sign-out, the Product catalogue, Receipts and Movement history. Stock cannot be written off yet.
 
 Stack: TypeScript, NestJS 12, Drizzle ORM, PostgreSQL 16. See [docs/adr](docs/adr) for the decisions behind it.
 
@@ -233,9 +233,10 @@ Rules for the body:
 
 ### Endpoints
 
-| Request                                                | Answer            |
-| ------------------------------------------------------ | ----------------- |
-| `POST /products/:id/receipts` `{ quantity, comment? }` | `201` the Receipt |
+| Request                                                | Answer                                         |
+| ------------------------------------------------------ | ---------------------------------------------- |
+| `POST /products/:id/receipts` `{ quantity, comment? }` | `201` the Receipt                              |
+| `GET /products/:id/movements?limit&offset`             | `200` a page of the Product's Movement history |
 
 ```bash
 curl -b cookies.txt -X POST http://localhost:3000/products/6f1c…/receipts \
@@ -243,9 +244,21 @@ curl -b cookies.txt -X POST http://localhost:3000/products/6f1c…/receipts \
   -d '{"quantity":"2.5","comment":"Invoice 2026-114"}'
 ```
 
+### Movement history
+
+`GET /products/:id/movements` answers an array of the Product's Movements of every kind, newest first (ties broken by id), so it reads like a bank statement: each one shows who recorded it and the Stock level it left behind. A Product without Movements answers `[]`.
+
+- `limit`: how many Movements to answer, 1 to 200. Default 50.
+- `offset`: how many of the newest to skip, from 0. Default 0.
+
+```bash
+curl -b cookies.txt 'http://localhost:3000/products/6f1c…/movements?limit=20&offset=20'
+```
+
 ### Errors
 
 - `400` with a `message` array naming the bad field, e.g. `["quantity: Quantity must be a whole number for a pcs Product"]`. Unknown fields, `recordedAt` among them, are refused too, and so is a Receipt that would take the Stock level past 999999999.999.
+- `400` for a `limit` or `offset` that is not a whole number in its range, e.g. `["limit: Limit must be at most 200"]`.
 - `404 {"statusCode":404,"message":"Product not found","error":"Not Found"}` for an unknown or malformed Product id.
 - `401` without a valid Session, `415` for a body that is not `application/json`.
 
