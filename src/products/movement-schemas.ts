@@ -94,3 +94,41 @@ export const recordMovementSchema = z.strictObject({
 
 /** A Movement to record: its canonical quantity and its comment or null. */
 export type MovementRequest = z.infer<typeof recordMovementSchema>;
+
+/** The most Movements one page of history answers. */
+export const MAX_HISTORY_LIMIT = 200;
+/** How many Movements a page of history answers when `limit` is left out. */
+export const DEFAULT_HISTORY_LIMIT = 50;
+
+/**
+ * A whole number from the query string, between `min` and `max`. Signs,
+ * decimals, exponents, empty values and repeated parameters are refused.
+ */
+function queryInteger(name: string, min: number, max: number) {
+  return z
+    .string({ error: `${name} must be a whole number` })
+    .regex(/^\d+$/, `${name} must be a whole number`)
+    .transform(Number)
+    .pipe(
+      z
+        .number()
+        .min(min, `${name} must be at least ${min}`)
+        .max(max, `${name} must be at most ${max}`),
+    );
+}
+
+/**
+ * The query of `GET /products/:id/movements`: `limit` 1–200 (default 50) and
+ * `offset` from 0 (default 0), at most the largest number a JavaScript
+ * number holds exactly. Strict, so a misspelt parameter is refused rather
+ * than ignored.
+ */
+export const historyQuerySchema = z.strictObject({
+  limit: queryInteger('Limit', 1, MAX_HISTORY_LIMIT).default(
+    DEFAULT_HISTORY_LIMIT,
+  ),
+  offset: queryInteger('Offset', 0, Number.MAX_SAFE_INTEGER).default(0),
+});
+
+/** One page of a Product's history: how many Movements, after how many. */
+export type HistoryPage = z.infer<typeof historyQuerySchema>;

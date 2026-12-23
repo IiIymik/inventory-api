@@ -1,8 +1,18 @@
-import { Body, Controller, Param, Post, UseFilters } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  UseFilters,
+} from '@nestjs/common';
 import { CurrentWorker } from '../auth/current-worker.decorator.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import type { Worker } from '../workers/workers.service.js';
 import {
+  type HistoryPage,
+  historyQuerySchema,
   type MovementRequest,
   recordMovementSchema,
 } from './movement-schemas.js';
@@ -29,5 +39,19 @@ export class MovementsController {
     @CurrentWorker() worker: Worker,
   ): Promise<Movement> {
     return this.movements.record(productId, 'receipt', body, worker);
+  }
+
+  /**
+   * `200` a page of the Product's Movements, newest first: `?limit` 1–200
+   * (default 50), `?offset` from 0 (default 0); `400` for another value or
+   * an unknown parameter.
+   */
+  @Get('movements')
+  history(
+    @Param('id', ProductIdPipe) productId: string,
+    @Query(new ZodValidationPipe(historyQuerySchema, 'query'))
+    page: HistoryPage,
+  ): Promise<Movement[]> {
+    return this.movements.history(productId, page);
   }
 }

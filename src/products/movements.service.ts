@@ -3,9 +3,10 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { eq, sql } from 'drizzle-orm';
 import type { Database } from '../database/database.js';
 import { isNumericOverflow } from '../database/pg-errors.js';
-import { movements, products } from '../database/schema.js';
+import { movements, products, workers } from '../database/schema.js';
 import type { Worker } from '../workers/workers.service.js';
 import {
+  type HistoryPage,
   isWholeQuantity,
   MAX_QUANTITY,
   type MovementRequest,
@@ -30,8 +31,9 @@ export interface Movement {
 export type RecordableKind = 'receipt';
 
 /**
- * Records Movements. Its `record` is the only code that changes a Product's
- * Stock level (docs/adr/0004-stock-level-stored-with-the-product.md).
+ * Records Movements and answers a Product's Movement history. Its `record`
+ * is the only code that changes a Product's Stock level
+ * (docs/adr/0004-stock-level-stored-with-the-product.md); `history` only reads.
  */
 @Injectable()
 export class MovementsService {
@@ -80,15 +82,7 @@ export class MovementsService {
             recordedBy: worker.id,
           })
           .returning();
-        return {
-          id: movement.id,
-          kind: movement.kind === 'write_off' ? 'write-off' : 'receipt',
-          quantity: movement.quantity,
-          stockLevelAfter: movement.stockLevelAfter,
-          comment: movement.comment,
-          recordedAt: movement.recordedAt,
-          recordedBy: { id: worker.id, username: worker.username },
-        };
+        return toMovement(movement, worker);
       });
     } catch (error) {
       if (isNumericOverflow(error)) {
@@ -100,4 +94,61 @@ export class MovementsService {
       throw error;
     }
   }
+
+  /**
+   * One page of the Product's Movements, newest first, ties broken by id.
+   * Throws ProductNotFoundError for an unknown Product.
+   */
+  async history(
+    productId: string,
+    { limit, offset }: HistoryPage,
+  ): Promise<Movement[]> {
+    const rows = await this.db
+      .select({
+        movement: movements,
+        worker: { id: workers.id, username: workers.username },
+      })
+      .from(movements)
+      .innerJoin(workers, eq(workers.id, movements.recordedBy))
+      .where(eq(movements.productId, productId))
+      // NULLS LAST, as in movements_product_recorded_at_idx: a bare DESC
+      // means NULLS FIRST, and Postgres would then sort instead of reading
+      // the index in order, though neither column can be null.
+      .orderBy(
+        sql`${movements.recordedAt} desc nulls last`,
+        sql`${movements.id} desc nulls last`,
+      )
+      .limit(limit)
+      .offset(offset);
+    // A Product with Movements cannot be deleted, so only an empty page can
+    // mean an unknown Product.
+    if (rows.length === 0 && !(await this.productExists(productId))) {
+      throw new ProductNotFoundError();
+    }
+    return rows.map(({ movement, worker }) => toMovement(movement, worker));
+  }
+
+  private async productExists(productId: string): Promise<boolean> {
+    const [product] = await this.db
+      .select({ id: products.id })
+      .from(products)
+      .where(eq(products.id, productId));
+    return product !== undefined;
+  }
+}
+
+/** A movements row, and the Worker who recorded it, as the API answers it. */
+function toMovement(
+  movement: typeof movements.$inferSelect,
+  worker: Worker,
+): Movement {
+  return {
+    id: movement.id,
+    kind: movement.kind === 'write_off' ? 'write-off' : 'receipt',
+    quantity: movement.quantity,
+    stockLevelAfter: movement.stockLevelAfter,
+    comment: movement.comment,
+    recordedAt: movement.recordedAt,
+    recordedBy: { id: worker.id, username: worker.username },
+  };
 }
