@@ -87,6 +87,30 @@ describe('Locking a Product after its first Movement (e2e)', () => {
       expect((await getProduct(id)).body.unit).toBe('pcs');
     });
 
+    it('answers 409 to a new Unit sent with the current SKU', async () => {
+      const id = await aProductWithAReceipt();
+
+      const response = await editProduct(id, { sku: 'HB-M8', unit: 'kg' });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toEqual(HAS_MOVEMENTS);
+      expect((await getProduct(id)).body.unit).toBe('pcs');
+    });
+
+    it('answers product_has_movements, not sku_taken, to a SKU another Product has', async () => {
+      const id = await aProductWithAReceipt();
+      await http()
+        .post('/products')
+        .set('Cookie', cookie)
+        .send({ name: 'Hex bolt M10', sku: 'HB-M10', unit: 'pcs' })
+        .expect(201);
+
+      const response = await editProduct(id, { sku: 'HB-M10' });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toEqual(HAS_MOVEMENTS);
+    });
+
     it('answers 409 to a new SKU in another letter case', async () => {
       const id = await aProductWithAReceipt();
 

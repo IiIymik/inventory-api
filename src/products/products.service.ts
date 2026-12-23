@@ -23,25 +23,42 @@ import type { NewProduct, ProductChanges } from './product-schemas.js';
 export type Product = typeof products.$inferSelect;
 
 /**
- * Runs a write, turning a clash on the case-insensitive SKU index into
- * SkuTakenError. `sku` is the SKU the write sets; a write that sets none
- * cannot clash, so its errors pass through.
+ * Runs a write and rethrows its error as the domain error `translate` makes
+ * of it; an error `translate` does not know passes through.
  */
-async function guardSku<T>(
-  sku: string | undefined,
+async function translatingErrors<T>(
   write: () => Promise<T>,
+  translate: (error: unknown) => Error | undefined,
 ): Promise<T> {
   try {
     return await write();
   } catch (error) {
-    if (
-      sku !== undefined &&
-      isUniqueViolation(error, PRODUCTS_SKU_UNIQUE_INDEX)
-    ) {
-      throw new SkuTakenError(sku);
-    }
-    throw error;
+    throw translate(error) ?? error;
   }
+}
+
+/**
+ * Runs a write, turning a clash on the case-insensitive SKU index into
+ * SkuTakenError. `sku` is the SKU the write sets; a write that sets none
+ * cannot clash, so its errors pass through.
+ */
+function guardSku<T>(
+  sku: string | undefined,
+  write: () => Promise<T>,
+): Promise<T> {
+  return translatingErrors(write, (error) =>
+    sku !== undefined && isUniqueViolation(error, PRODUCTS_SKU_UNIQUE_INDEX)
+      ? new SkuTakenError(sku)
+      : undefined,
+  );
+}
+
+/** True when the changes give the Product a SKU or Unit other than its own. */
+function changesSkuOrUnit(current: Product, changes: ProductChanges): boolean {
+  return (
+    (changes.sku !== undefined && changes.sku !== current.sku) ||
+    (changes.unit !== undefined && changes.unit !== current.unit)
+  );
 }
 
 /** True once the Product has its first Movement. */
@@ -113,10 +130,10 @@ export class ProductsService {
           .where(eq(products.id, id))
           .for('update');
         if (!current) throw new ProductNotFoundError();
-        const changesSkuOrUnit =
-          (changes.sku !== undefined && changes.sku !== current.sku) ||
-          (changes.unit !== undefined && changes.unit !== current.unit);
-        if (changesSkuOrUnit && (await hasMovements(tx, id))) {
+        if (
+          changesSkuOrUnit(current, changes) &&
+          (await hasMovements(tx, id))
+        ) {
           throw new ProductHasMovementsError();
         }
         const [edited] = await tx
@@ -135,18 +152,17 @@ export class ProductsService {
    * restrict reference refuses to orphan.
    */
   async delete(id: string): Promise<void> {
-    let deleted: { id: string }[];
-    try {
-      deleted = await this.db
-        .delete(products)
-        .where(eq(products.id, id))
-        .returning({ id: products.id });
-    } catch (error) {
-      if (isForeignKeyViolation(error, MOVEMENTS_PRODUCT_FOREIGN_KEY)) {
-        throw new ProductHasMovementsError();
-      }
-      throw error;
-    }
+    const deleted = await translatingErrors(
+      () =>
+        this.db
+          .delete(products)
+          .where(eq(products.id, id))
+          .returning({ id: products.id }),
+      (error) =>
+        isForeignKeyViolation(error, MOVEMENTS_PRODUCT_FOREIGN_KEY)
+          ? new ProductHasMovementsError()
+          : undefined,
+    );
     if (deleted.length === 0) throw new ProductNotFoundError();
   }
 }
