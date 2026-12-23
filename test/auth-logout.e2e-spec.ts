@@ -76,6 +76,15 @@ describe('POST /auth/logout (e2e)', () => {
     expectCleared(sessionCookie(response.headers));
   });
 
+  it('needs no body or Content-Type, despite JSON-only writes', async () => {
+    const cookie = await signIn();
+
+    const response = await logout(cookie);
+
+    expect(response.request.getHeader('Content-Type')).toBeUndefined();
+    expect(response.status).toBe(204);
+  });
+
   it('ends the Session at once, deleting its row', async () => {
     const { rows: before } = await db.query(
       'select id_hash from sessions order by id_hash',

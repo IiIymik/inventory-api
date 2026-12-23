@@ -1,11 +1,18 @@
 import { createHash } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { verify } from '@node-rs/argon2';
 import type pg from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { createTestApp } from './support/app.js';
 import { createWorker } from './support/cli.js';
 import { connectTestDb, truncateAll } from './support/db.js';
+
+// The real verify, wrapped so a test can see what the app verified against.
+vi.mock('@node-rs/argon2', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@node-rs/argon2')>();
+  return { ...original, verify: vi.fn(original.verify) };
+});
 
 const PASSWORD = 'correct horse battery';
 const INVALID_CREDENTIALS = {
@@ -110,6 +117,24 @@ describe('POST /auth/login (e2e)', () => {
     expect(sessionCookie(first)!.value).not.toBe(sessionCookie(second)!.value);
   });
 
+  it('ends the Session it was sent, issuing a new one (no Session fixation)', async () => {
+    const first = await login({ username: 'anna', password: PASSWORD });
+    const cookieA = `__Host-session=${sessionCookie(first)!.value}`;
+
+    const second = await request(app.getHttpServer())
+      .post('/auth/login')
+      .set('Cookie', cookieA)
+      .send({ username: 'anna', password: PASSWORD });
+
+    expect(second.status).toBe(200);
+    const cookieB = `__Host-session=${sessionCookie(second)!.value}`;
+    expect(cookieB).not.toBe(cookieA);
+    const me = (cookie: string) =>
+      request(app.getHttpServer()).get('/auth/me').set('Cookie', cookie);
+    expect((await me(cookieA)).status).toBe(401);
+    expect((await me(cookieB)).status).toBe(200);
+  });
+
   it.each([
     ['a wrong password', { username: 'anna', password: 'wrong password!' }],
     ['an unknown username', { username: 'boris', password: PASSWORD }],
@@ -122,6 +147,44 @@ describe('POST /auth/login (e2e)', () => {
     const { rows } = await db.query('select * from sessions');
     expect(rows).toEqual([]);
   });
+
+  it('spends a password verification on an unknown username too', async () => {
+    // Verifying against a dummy hash makes an unknown username cost as much as
+    // a wrong password, so the response time does not tell whether it exists.
+    const { rows } = await db.query<{ password_hash: string }>(
+      `select password_hash from workers where username = 'anna'`,
+    );
+    const annaHash = rows[0].password_hash;
+    const verifySpy = vi.mocked(verify);
+
+    verifySpy.mockClear();
+    await login({ username: 'anna', password: 'nope' }).expect(401);
+    expect(verifySpy).toHaveBeenCalledExactlyOnceWith(annaHash, 'nope');
+
+    verifySpy.mockClear();
+    await login({ username: 'boris', password: 'nope' }).expect(401);
+    expect(verifySpy).toHaveBeenCalledOnce();
+    const [dummyHash, password] = verifySpy.mock.calls[0];
+    expect(password).toBe('nope');
+    expect(dummyHash).toMatch(/^\$argon2id\$/);
+    expect(dummyHash).not.toBe(annaHash);
+  });
+
+  it.each([
+    ['application/x-www-form-urlencoded', `username=anna&password=${PASSWORD}`],
+    ['text/plain', JSON.stringify({ username: 'anna', password: PASSWORD })],
+  ])(
+    'answers 415 to a %s body, without a Session (ADR-0003)',
+    async (type, body) => {
+      const response = await request(app.getHttpServer())
+        .post('/auth/login')
+        .set('Content-Type', type)
+        .send(body);
+
+      expect(response.status).toBe(415);
+      expect(sessionCookie(response)).toBeUndefined();
+    },
+  );
 
   it.each([
     ['no body', undefined],

@@ -1,4 +1,4 @@
-import type { CookieOptions } from 'express';
+import type { CookieOptions, Request } from 'express';
 
 /** Idle timeout: how long a Session survives without a request (GLOSSARY.md). */
 export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
@@ -7,6 +7,14 @@ export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 export const ABSOLUTE_LIFETIME_MS = 8 * 60 * 60 * 1000;
 
 export const SESSION_COOKIE = '__Host-session';
+
+/** The Session ID the request presents in its cookie, if it has a usable one. */
+export function presentedSessionId(req: Request): string | undefined {
+  const sessionId: unknown = req.cookies?.[SESSION_COOKIE];
+  return typeof sessionId === 'string' && sessionId !== ''
+    ? sessionId
+    : undefined;
+}
 
 /**
  * Attributes of the Session cookie. The __Host- prefix makes browsers require

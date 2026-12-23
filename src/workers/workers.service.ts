@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { hash, verify } from '@node-rs/argon2';
 import { eq } from 'drizzle-orm';
@@ -22,8 +23,20 @@ export class UsernameTakenError extends Error {
 }
 
 @Injectable()
-export class WorkersService {
+export class WorkersService implements OnModuleInit {
+  /**
+   * A hash, made like a Worker's, of a password nobody knows. Verified against
+   * when the username is unknown, so that answer takes as long as a wrong
+   * password and does not reveal which usernames exist.
+   */
+  private dummyPasswordHash!: string;
+
   constructor(@InjectDrizzle() private readonly db: Database) {}
+
+  /** Made at startup, so the first unknown username costs no extra hash. */
+  async onModuleInit(): Promise<void> {
+    this.dummyPasswordHash = await hash(randomBytes(32).toString('base64url'));
+  }
 
   /**
    * Creates a Worker. Throws InvalidWorkerCredentialsError for a bad username
@@ -51,7 +64,9 @@ export class WorkersService {
       .select()
       .from(workers)
       .where(eq(workers.username, normaliseUsername(username)));
-    if (!row || !(await verify(row.passwordHash, password))) return undefined;
+    const passwordHash = row?.passwordHash ?? this.dummyPasswordHash;
+    const matches = await verify(passwordHash, password);
+    if (!row || !matches) return undefined;
     return { id: row.id, username: row.username };
   }
 }

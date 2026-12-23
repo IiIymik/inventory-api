@@ -18,6 +18,7 @@ import { CurrentWorker } from './current-worker.decorator.js';
 import { Public } from './public.decorator.js';
 import {
   CLEARED_SESSION_COOKIE_OPTIONS,
+  presentedSessionId,
   SESSION_COOKIE,
   SESSION_COOKIE_OPTIONS,
 } from './session.constants.js';
@@ -37,12 +38,17 @@ export class AuthController {
     private readonly sessions: SessionsService,
   ) {}
 
-  /** `200 { id, username }` and a new Session cookie; `401` on bad credentials. */
+  /**
+   * `200 { id, username }` and a new Session cookie; `401` on bad credentials.
+   * The Session named by the cookie sent, if any, is ended first, so a Session
+   * ID planted before sign-in never becomes a signed-in one.
+   */
   @Public()
   @Post('login')
   @HttpCode(200)
   async login(
     @Body(new ZodValidationPipe(loginSchema)) body: LoginBody,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<Worker> {
     const worker = await this.workers.verifyCredentials(
@@ -51,6 +57,8 @@ export class AuthController {
     );
     if (!worker) throw new UnauthorizedException('Invalid credentials');
 
+    const previousSessionId = presentedSessionId(req);
+    if (previousSessionId) await this.sessions.delete(previousSessionId);
     const sessionId = await this.sessions.create(worker.id);
     res.cookie(SESSION_COOKIE, sessionId, SESSION_COOKIE_OPTIONS);
     return worker;
