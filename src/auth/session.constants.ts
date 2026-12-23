@@ -1,5 +1,8 @@
 import type { CookieOptions } from 'express';
 
+/** Idle timeout: how long a Session survives without a request (GLOSSARY.md). */
+export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+
 /** Absolute lifetime: the longest a Session lasts from login (GLOSSARY.md). */
 export const ABSOLUTE_LIFETIME_MS = 8 * 60 * 60 * 1000;
 
