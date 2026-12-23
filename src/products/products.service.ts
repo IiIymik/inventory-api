@@ -2,42 +2,40 @@ import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { eq, sql } from 'drizzle-orm';
 import type { Database } from '../database/database.js';
-import { products } from '../database/schema.js';
+import { PRODUCTS_SKU_UNIQUE_INDEX, products } from '../database/schema.js';
 import { isUniqueViolation } from '../database/unique-violation.js';
 import { ProductNotFoundError, SkuTakenError } from './product-errors.js';
+import type { NewProduct, ProductChanges } from './product-schemas.js';
 
-export type Unit = (typeof products.unit.enumValues)[number];
+/** A Product as stored and answered, with its Stock level. */
+export type Product = typeof products.$inferSelect;
 
-export interface Product {
-  id: string;
-  name: string;
-  sku: string;
-  unit: Unit;
-  /** The Stock level as a decimal string with three decimals. */
-  stockLevel: string;
-  createdAt: Date;
-}
-
-export interface NewProduct {
-  name: string;
-  sku: string;
-  unit: Unit;
-}
-
-/** Runs a write, turning a clash on the case-insensitive SKU index into SkuTakenError. */
-async function guardSku<T>(sku: string, write: () => Promise<T>): Promise<T> {
+/**
+ * Runs a write, turning a clash on the case-insensitive SKU index into
+ * SkuTakenError. `sku` is the SKU the write sets; a write that sets none
+ * cannot clash, so its errors pass through.
+ */
+async function guardSku<T>(
+  sku: string | undefined,
+  write: () => Promise<T>,
+): Promise<T> {
   try {
     return await write();
   } catch (error) {
-    if (isUniqueViolation(error, 'products_sku_lower_idx')) {
+    if (
+      sku !== undefined &&
+      isUniqueViolation(error, PRODUCTS_SKU_UNIQUE_INDEX)
+    ) {
       throw new SkuTakenError(sku);
     }
     throw error;
   }
 }
 
-export type ProductChanges = Partial<NewProduct>;
-
+/**
+ * The Product catalogue. It never writes the Stock level: only recording a
+ * Movement may (docs/adr/0004-stock-level-stored-with-the-product.md).
+ */
 @Injectable()
 export class ProductsService {
   constructor(@InjectDrizzle() private readonly db: Database) {}
@@ -78,8 +76,7 @@ export class ProductsService {
    */
   async edit(id: string, changes: ProductChanges): Promise<Product> {
     if (Object.keys(changes).length === 0) return this.get(id);
-    // Only a new SKU can clash, so the fallback is never reported.
-    const [edited] = await guardSku(changes.sku ?? '', () =>
+    const [edited] = await guardSku(changes.sku, () =>
       this.db
         .update(products)
         .set(changes)

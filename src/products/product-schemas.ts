@@ -17,18 +17,24 @@ export const skuSchema = z
     'SKU must be 1–64 characters of A-Z, a-z, 0-9, "-", "_" or "."',
   );
 
+/** One of the Units in the database enum: `pcs`, `kg`, `l`, `m`. */
 export const unitSchema = z.enum(unitEnum.enumValues);
 
-// Strict, so a client that sends `stockLevel` learns that only Movements set
-// it (docs/adr/0004-stock-level-stored-with-the-product.md).
+/**
+ * The body of `POST /products`. Strict, so a client that sends `stockLevel`
+ * learns that only Movements set it (docs/adr/0004-stock-level-stored-with-the-product.md).
+ */
 export const createProductSchema = z.strictObject({
   name: productNameSchema,
   sku: skuSchema,
   unit: unitSchema,
 });
 
-export type CreateProductBody = z.infer<typeof createProductSchema>;
+/** A Product to create: its name, SKU and Unit, already trimmed and checked. */
+export type NewProduct = z.infer<typeof createProductSchema>;
 
+/** The body of `PATCH /products/:id`: any of the fields, under the same rules. */
 export const editProductSchema = createProductSchema.partial();
 
-export type EditProductBody = z.infer<typeof editProductSchema>;
+/** The fields of a Product to change; the ones left out stay as they are. */
+export type ProductChanges = z.infer<typeof editProductSchema>;

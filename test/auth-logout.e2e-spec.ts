@@ -3,7 +3,7 @@ import type pg from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { createTestApp } from './support/app.js';
-import { createSignedInWorker, signIn as signInAs } from './support/auth.js';
+import { createTestWorker, signIn as signInAs } from './support/auth.js';
 import { connectTestDb, truncateAll } from './support/db.js';
 
 describe('POST /auth/logout (e2e)', () => {
@@ -13,8 +13,8 @@ describe('POST /auth/logout (e2e)', () => {
   beforeAll(async () => {
     db = connectTestDb();
     await truncateAll(db);
+    await createTestWorker('anna');
     app = await createTestApp();
-    await createSignedInWorker(app, 'anna');
   });
 
   afterAll(async () => {

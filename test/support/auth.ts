@@ -6,6 +6,17 @@ import { createWorker } from './cli.js';
 /** The password every test Worker is created with. */
 export const PASSWORD = 'correct horse battery';
 
+/** Creates a Worker through `pnpm worker:create`, failing loudly if it cannot. */
+export async function createTestWorker(
+  username: string,
+  password = PASSWORD,
+): Promise<void> {
+  const created = await createWorker(username, password);
+  if (created.code !== 0) {
+    throw new Error(`worker:create ${username} failed: ${created.stderr}`);
+  }
+}
+
 /**
  * Signs a Worker in through `POST /auth/login` and returns the `name=value`
  * pair of their Session cookie, ready for a `Cookie` header.
@@ -41,10 +52,7 @@ export async function createSignedInWorker(
   username: string,
   password = PASSWORD,
 ): Promise<SignedInWorker> {
-  const created = await createWorker(username, password);
-  if (created.code !== 0) {
-    throw new Error(`worker:create ${username} failed: ${created.stderr}`);
-  }
+  await createTestWorker(username, password);
   const cookie = await signIn(app, username, password);
   const me = await request(app.getHttpServer())
     .get('/auth/me')

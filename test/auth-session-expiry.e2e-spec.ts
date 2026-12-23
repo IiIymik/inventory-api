@@ -4,7 +4,7 @@ import type pg from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { createTestApp } from './support/app.js';
-import { createSignedInWorker, signIn as signInAs } from './support/auth.js';
+import { createTestWorker, signIn as signInAs } from './support/auth.js';
 import { connectTestDb, truncateAll } from './support/db.js';
 
 describe('Session expiry (e2e)', () => {
@@ -14,9 +14,9 @@ describe('Session expiry (e2e)', () => {
   beforeAll(async () => {
     db = connectTestDb();
     await truncateAll(db);
+    await createTestWorker('anna');
+    await createTestWorker('boris');
     app = await createTestApp();
-    await createSignedInWorker(app, 'anna');
-    await createSignedInWorker(app, 'boris');
   });
 
   afterAll(async () => {

@@ -49,6 +49,9 @@ export const sessions = pgTable(
   ],
 );
 
+/** The unique index on `lower(sku)`, named where a clash on it is caught. */
+export const PRODUCTS_SKU_UNIQUE_INDEX = 'products_sku_lower_idx';
+
 /** The Units a Product can be counted in (GLOSSARY.md). A new one needs a migration. */
 export const unitEnum = pgEnum('unit', ['pcs', 'kg', 'l', 'm']);
 
@@ -72,7 +75,7 @@ export const products = pgTable(
       .defaultNow(),
   },
   (table) => [
-    uniqueIndex('products_sku_lower_idx').on(sql`lower(${table.sku})`),
+    uniqueIndex(PRODUCTS_SKU_UNIQUE_INDEX).on(sql`lower(${table.sku})`),
     check('products_stock_level_non_negative', sql`${table.stockLevel} >= 0`),
   ],
 );
